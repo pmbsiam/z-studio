@@ -78,7 +78,7 @@ object ZIntegrationStore {
 
     /** Stores the reserved root secrets.z source encrypted with Android Keystore and project-bound AES-GCM AAD. */
     fun saveProjectSecrets(context:Context,projectName:String,source:String) {
-        require(source.toByteArray(Charsets.UTF_8).size<=64*1024){"secrets.z exceeds the 64 KiB secure-vault limit."}
+        require(source.toByteArray(Charsets.UTF_8).size<=512*1024){"secrets.z exceeds the 512 KiB secure-vault limit."}
         val key=projectSecretPrefKey(projectName)
         val encrypted=encryptBound(source,"zstudio|"+projectName+"|secrets.z|v1")
         prefs(context).edit().putString(key,encrypted).apply()

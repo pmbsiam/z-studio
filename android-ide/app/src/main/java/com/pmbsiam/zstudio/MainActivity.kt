@@ -228,8 +228,8 @@ private fun ZStudioApp() {
                 if (item.isDirectory) loadedFolders.add(relative)
                 else if (item.isFile && item.extension.equals("z", true) && !item.name.startsWith(".")) {
                     if (item.name.equals("secrets.z", true)) {
-                        if (item.length() > 64 * 1024) {
-                            secretWarning = "Legacy secrets.z exceeds 64 KiB; it was not loaded into memory or exported."
+                        if (item.length() > 512 * 1024) {
+                            secretWarning = "Legacy secrets.z exceeds 512 KiB; it was not loaded into memory or exported."
                         } else {
                             val body = runCatching { item.readText() }.getOrDefault("")
                             if (migratedLegacySecret) {
@@ -1042,7 +1042,8 @@ private fun ProjectFiles(
                     Spacer(Modifier.width(8.dp))
                     Text(path, color = if (path == selected) TextMain else TextMuted, fontSize = 12.sp, modifier = Modifier.weight(1f))
                     if (path.substringAfterLast('/').equals("secrets.z", true)) {
-                        Text("KEYSTORE", color = Green, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                        Text(if (path == "secrets.z") "KEYSTORE" else "MOVE TO ROOT",
+                            color = if (path == "secrets.z") Green else Color(0xFFFFC078), fontSize = 8.sp, fontWeight = FontWeight.Bold)
                     } else {
                         IconButton(onClick = { onRenameFile(path) }, modifier = Modifier.size(30.dp)) {
                             Icon(Icons.Default.Edit, null, tint = TextMuted, modifier = Modifier.size(14.dp))
