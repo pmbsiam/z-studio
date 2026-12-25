@@ -1,8 +1,9 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Editor, { type OnMount } from "@monaco-editor/react";
 import type * as Monaco from "monaco-editor";
 import { Activity, Braces, ChevronDown, Code2, FileCode2, FolderOpen, Plus, Save, Search, Settings2, Smartphone, Terminal } from "lucide-react";
 import { registerZLanguage } from "./zLanguage";
+import { parseZSource } from "../../compiler";
 
 declare global {
   interface Window { zStudio?: {
@@ -36,8 +37,31 @@ export default function App() {
   const [dirty,setDirty]=useState(false);
   const [status,setStatus]=useState("Ready");
   const [consoleOpen,setConsoleOpen]=useState(true);
+  const editorRef = useRef<Monaco.editor.IStandaloneCodeEditor | null>(null);
+  const monacoRef = useRef<typeof Monaco | null>(null);
   const lines=useMemo(()=>tab.content.split("\n").length,[tab.content]);
-  const handleEditorMount: OnMount = (_editor, monaco: typeof Monaco) => { registerZLanguage(monaco); };
+  const compilation = useMemo(() => parseZSource(tab.content, tab.name), [tab.content, tab.name]);
+  const handleEditorMount: OnMount = (editor, monaco: typeof Monaco) => {
+    registerZLanguage(monaco);
+    editorRef.current = editor;
+    monacoRef.current = monaco;
+  };
+  useEffect(() => {
+    const editor = editorRef.current;
+    const monaco = monacoRef.current;
+    const model = editor?.getModel();
+    if (!editor || !model || !monaco) return;
+    monaco.editor.setModelMarkers(model, "z-compiler", compilation.diagnostics.map(item => ({
+      startLineNumber: item.start.line,
+      startColumn: item.start.column,
+      endLineNumber: item.end.line,
+      endColumn: item.end.column,
+      message: item.message,
+      severity: monaco.MarkerSeverity.Error,
+      source: "Z compiler",
+      code: item.code
+    })));
+  }, [compilation]);
   async function openFile(){
     try { const f=await window.zStudio?.openFile(); if(f){setTab(f);setDirty(false);setStatus("Opened "+f.name);} }
     catch (error) { setStatus("Open failed: "+(error instanceof Error ? error.message : "Unknown error")); }
@@ -62,7 +86,9 @@ export default function App() {
       </aside>
       <section className="editor-area"><div className="tabbar"><div className="tab active"><FileCode2 size={14}/>{tab.name}{dirty&&<i>●</i>}<span className="close">×</span></div><div className="editor-tools"><span>UTF-8</span><span> Z</span></div></div>
         <div className="editor-wrap"><Editor height="100%" language="z-language" theme="z-studio-dark" beforeMount={registerZLanguage} onMount={handleEditorMount} value={tab.content} onChange={v=>{setTab({...tab,content:v??""});setDirty(true);}} options={{fontSize:14,fontFamily:"JetBrains Mono, Consolas, monospace",minimap:{enabled:true},padding:{top:18},lineNumbers:"on",scrollBeyondLastLine:false,wordWrap:"on",automaticLayout:true,tabSize:2,renderLineHighlight:"all"}} /></div>
-        <div className="console" style={{height:consoleOpen?170:32}}><div className="console-head"><div onClick={()=>setConsoleOpen(!consoleOpen)}><Terminal size={14}/> OUTPUT <span className="muted">PROBLEMS&nbsp;&nbsp; DEBUG CONSOLE</span></div><button onClick={()=>setConsoleOpen(!consoleOpen)}>{consoleOpen?"−":"+"}</button></div>{consoleOpen&&<div className="console-body"><p><span className="prompt">Z Studio</span> — {status}</p><p className="muted">Z editor ready. Full parser and native build pipeline are still in development.</p></div>}</div>
+        <div className="console" style={{height:consoleOpen?170:32}}><div className="console-head"><div onClick={()=>setConsoleOpen(!consoleOpen)}><Terminal size={14}/> OUTPUT <span className="muted">PROBLEMS&nbsp;&nbsp; DEBUG CONSOLE</span></div><button onClick={()=>setConsoleOpen(!consoleOpen)}>{consoleOpen?"−":"+"}</button></div>{consoleOpen&&<div className="console-body"><p><span className="prompt">Z Studio</span> — {status}</p><p className="muted">Parser: {compilation.ok ? "No syntax errors" : compilation.diagnostics.length + " diagnostic(s)"}</p>
+          {compilation.diagnostics.map((item, index) => <p key={item.code + "-" + item.start.line + "-" + index} className="muted">{item.code} · {item.start.line}:{item.start.column} · {item.message}</p>)}
+          <p className="muted">AST parser is active. Runtime, live rendering and export backends are still in development.</p></div>}</div>
       </section>
       <aside className="preview"><div className="preview-head"><span><Smartphone size={14}/> LIVE PREVIEW</span><span className="preview-tag">9:16</span></div><div className="phone-frame"><div className="phone-screen"><div className="preview-placeholder"><div className="preview-icon"><Code2 size={25}/></div><b>Z UI Preview</b><p>Visual rendering will activate when the Z parser and renderer are implemented.</p></div></div></div><div className="preview-foot">MOBILE CANVAS · 9:16</div></aside>
     </main>
