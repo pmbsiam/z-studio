@@ -1,0 +1,44 @@
+name: Z Studio IDE Android APK
+on:
+  push:
+    branches: [main]
+    paths:
+      - "android-ide/**"
+      - ".github/workflows/android-ide-apk.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: z-studio-ide-android-main
+  cancel-in-progress: true
+jobs:
+  build-z-studio-ide:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Install Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          packages: platform-tools
+      - name: Install Android 35 platform
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0" "platform-tools"
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+      - name: Build the native Z Studio IDE APK
+        run: gradle --no-daemon --stacktrace -p android-ide :app:assembleDebug
+      - name: Verify APK
+        run: test -s android-ide/app/build/outputs/apk/debug/app-debug.apk
+      - name: Upload Z Studio IDE APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Z-Studio-IDE-Android
+          path: android-ide/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
