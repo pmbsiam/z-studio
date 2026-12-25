@@ -130,7 +130,7 @@ task: #loginTask action:#loginAction.
 action: #loginAction set state loggedIn true.
 action: #loginAction wait 250.
 action: #loginAction navigate #home.
-action: #loginAction call capability saveRecord input {"record":"profile"}.
+action: #loginAction call capability saveRecord input {"record":"profile"}.\naction: #loginAction call capability supabaseQuery input {"operation":"select","table":"profiles","columns":["id","display_name"],"limit":20}.
 
 // Attach an approved event trigger to the same work binding
 activity: element:#loginbtn on click task:#loginTask.
