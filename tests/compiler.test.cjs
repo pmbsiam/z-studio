@@ -5,7 +5,7 @@ const { parseZSource } = require("../.test-dist/parser.js");
 test("parses a valid nested Z element tree", () => {
   const result = parseZSource(`div...
   button..
-    id: loginbtn.
+    id: settingsButton.
     text: Login.
   button..
 div...`);
@@ -30,10 +30,10 @@ test("rejects a property without its mandatory final period", () => {
 test("rejects duplicate IDs within one file", () => {
   const result = parseZSource(`div...
   button..
-    id: loginbtn.
+    id: settingsButton.
   button..
   button..
-    id: loginbtn.
+    id: settingsButton.
   button..
 div...`);
   assert.equal(result.ok, false);
@@ -43,10 +43,10 @@ div...`);
 test("treats ID names as case-sensitive", () => {
   const result = parseZSource(`div...
   button..
-    id: LoginBtn.
+    id: SettingsButton.
   button..
   button..
-    id: loginbtn.
+    id: settingsButton.
   button..
 div...`);
   assert.equal(result.ok, true);
@@ -86,10 +86,10 @@ test("allows the documented secure credential placeholder", () => {
 test("resolves canonical element references after all IDs are collected", () => {
   const result = parseZSource(`div...
   button..
-    click: element:#loginbtn.
+    click: element:#settingsButton.
   button..
   button..
-    id: loginbtn.
+    id: settingsButton.
   button..
 div...`);
   assert.equal(result.ok, true);
@@ -104,10 +104,10 @@ test("rejects unresolved element references", () => {
 test("resolves element references with exact case only", () => {
   const result = parseZSource(`div...
   button..
-    id: LoginBtn.
+    id: SettingsButton.
   button..
   button..
-    click: element:#loginbtn.
+    click: element:#settingsButton.
   button..
 div...`);
   assert.equal(result.ok, false);
