@@ -76,7 +76,8 @@ export function createZBehaviorRuntime(
   };
 
   for (const action of program.actions) {
-    unique(action?.name, actions, "action");
+    if (!action || typeof action !== "object") throw new ZBehaviorConfigurationError("Malformed action declaration.");
+    unique(action.name, actions, "action");
     if (!Array.isArray(action.steps) || action.steps.length > maxSteps) throw new ZBehaviorConfigurationError(`Action "${action.name}" exceeds the step limit.`);
     const steps = action.steps.map((step): ZBehaviorStep => {
       if (!step || typeof step !== "object" || typeof step.kind !== "string") throw new ZBehaviorConfigurationError("Malformed action step.");
@@ -107,7 +108,8 @@ export function createZBehaviorRuntime(
   }
 
   for (const task of program.tasks) {
-    unique(task?.name, tasks, "task");
+    if (!task || typeof task !== "object") throw new ZBehaviorConfigurationError("Malformed task declaration.");
+    unique(task.name, tasks, "task");
     if (typeof task.action !== "string" || !actions.has(task.action)) throw new ZBehaviorConfigurationError(`Task "${task.name}" references an unknown action.`);
     tasks.set(task.name, Object.freeze({ name: task.name, action: task.action }));
   }
