@@ -27,7 +27,7 @@ jobs:
         run: npm audit --audit-level=moderate
       - name: Type-check
         run: npm run typecheck
-      - name: Test Z lexer and parser
+      - name: Test Z compiler and Chromium web export
         run: npm test
       - name: Build app (pull requests)
         if: github.event_name == 'pull_request'
