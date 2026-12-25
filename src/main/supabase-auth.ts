@@ -111,7 +111,11 @@ export async function executeSupabaseAuth(
   if (operation === "signIn" || operation === "signUp") {
     body = credentials(input);
     endpoint = new URL(operation === "signIn" ? "auth/v1/token?grant_type=password" : "auth/v1/signup", url);
-  } else if (operation === "exchangeCode") {\n    if (!isRecord(input) || typeof input.code !== "string" || input.code.length < 8 || input.code.length > 2048 || typeof input.verifier !== "string" || !/^[A-Za-z0-9_-]{43,128}$/.test(input.verifier)) throw new Error("Invalid or missing PKCE callback code/verifier.");\n    endpoint = new URL("auth/v1/token?grant_type=pkce", url);\n    body = { auth_code: input.code, code_verifier: input.verifier };\n  } else if (operation === "refresh") {
+  } else if (operation === "exchangeCode") {
+    if (!isRecord(input) || typeof input.code !== "string" || input.code.length < 8 || input.code.length > 2048 || typeof input.verifier !== "string" || !/^[A-Za-z0-9_-]{43,128}$/.test(input.verifier)) throw new Error("Invalid or missing PKCE callback code/verifier.");
+    endpoint = new URL("auth/v1/token?grant_type=pkce", url);
+    body = { auth_code: input.code, code_verifier: input.verifier };
+  } else if (operation === "refresh") {
     if (!currentSession?.refresh_token || currentSession.refresh_token.length > 8192) throw new Error("No valid saved Supabase refresh token is available.");
     endpoint = new URL("auth/v1/token?grant_type=refresh_token", url);
     body = { refresh_token: currentSession.refresh_token };
