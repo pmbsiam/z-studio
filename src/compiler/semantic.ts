@@ -59,7 +59,11 @@ export function analyzeZDocument(document: ZDocument): ZSemanticResult {
     if (property.name === "act as") {
       if (value.length === 0 || value.length > 500) diagnostics.push(issue("Z3006", "The act-as role must contain 1–500 characters.", property.location));
     }
-    if (property.name === "action") {\n      const navigation = /^#[A-Za-z][A-Za-z0-9]*\\s+navigate\\s+#([A-Za-z][A-Za-z0-9]*)$/.exec(value);\n      if (navigation) pageReferences.push({ name: navigation[1], location: property.location });\n    }\n    if (property.name === "act changer") {
+    if (property.name === "action") {
+      const navigation = /^#[A-Za-z][A-Za-z0-9]*\\s+navigate\\s+#([A-Za-z][A-Za-z0-9]*)$/.exec(value);
+      if (navigation) pageReferences.push({ name: navigation[1], location: property.location });
+    }
+    if (property.name === "act changer") {
       const match = /^complete act as then load #([A-Za-z][A-Za-z0-9]*)\.z$/.exec(value);
       if (!match || match[1].toLowerCase() === "secrets") {
         diagnostics.push(issue("Z3008", "Use the supported act-changer form: complete act as then load #page.z.", property.location));
