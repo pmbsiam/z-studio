@@ -11,6 +11,21 @@ function diagnostic(code: string, message: string, position: ZPosition): ZDiagno
   };
 }
 
+const SENSITIVE_PROPERTY = /^(api key|secret|password|access token|refresh token|client secret|private key|service role key|credential)$/i;
+const SECRET_PATTERNS = [
+  /sk-[A-Za-z0-9_-]{16,}/,
+  /gh[pousr]_[A-Za-z0-9]{20,}/,
+  /AIza[0-9A-Za-z_-]{30,}/,
+  /xox[baprs]-[A-Za-z0-9-]{10,}/,
+  /AKIA[0-9A-Z]{16}/,
+  /eyJ[A-Za-z0-9_-]{10,}\\.eyJ[A-Za-z0-9_-]{10,}/,
+  /-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----/
+];
+
+function isCredentialReference(value: string): boolean {
+  return /^(?:SECURE_CREDENTIAL_REFERENCE|secrets:#?[A-Za-z][A-Za-z0-9]*|env:#?[A-Za-z][A-Za-z0-9]*)$/.test(value.trim());
+}
+
 function cleanValue(value: string): string {
   const trimmed = value.trim();
   if (trimmed.length >= 2) {
@@ -62,6 +77,12 @@ export function parseZSource(source: string, file = "main.z"): ZCompileResult {
             ids.set(id, token.location);
           }
         }
+      }
+
+      const credentialValue = cleanValue(property.value);
+      const containsKnownSecret = SECRET_PATTERNS.some(pattern => pattern.test(credentialValue));
+      if ((SENSITIVE_PROPERTY.test(property.name) && !isCredentialReference(credentialValue)) || containsKnownSecret) {
+        diagnostics.push(diagnostic("Z2007", "Possible hard-coded credential detected. Move private credentials to the trusted secrets.z/backend flow; the value is intentionally not shown.", token.location));
       }
 
       if (property.name === "file") {
