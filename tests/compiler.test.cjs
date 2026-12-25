@@ -352,3 +352,41 @@ test("behavior runtime rejects navigation to the private secrets page", () => {
     works: [], activities: []
   }, { navigate: () => undefined }), ZBehaviorConfigurationError);
 });
+
+test("multi-file resolver loads cyclic page references once", async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "z-project-cycle-"));
+  try {
+    await fs.writeFile(path.join(root, "index.z"), "file:#home.", "utf8");
+    await fs.writeFile(path.join(root, "home.z"), "file:#index.", "utf8");
+    const project = await loadZProject(root);
+    assert.equal(project.ok, true);
+    assert.equal(project.files.size, 2);
+  } finally {
+    await fs.rm(root, { recursive: true, force: true });
+  }
+});
+
+test("multi-file resolver enforces exact case-sensitive page names", async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "z-project-case-"));
+  try {
+    await fs.writeFile(path.join(root, "index.z"), "file:#Home.", "utf8");
+    await fs.writeFile(path.join(root, "home.z"), "div...\ndiv...", "utf8");
+    const project = await loadZProject(root);
+    assert.equal(project.ok, false);
+    assert.ok(project.diagnostics.some(item => item.code === "Z3013"));
+  } finally {
+    await fs.rm(root, { recursive: true, force: true });
+  }
+});
+
+test("multi-file resolver enforces the per-file source size limit", async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "z-project-size-"));
+  try {
+    await fs.writeFile(path.join(root, "index.z"), " ".repeat(2 * 1024 * 1024 + 1), "utf8");
+    const project = await loadZProject(root);
+    assert.equal(project.ok, false);
+    assert.ok(project.diagnostics.some(item => item.code === "Z3013"));
+  } finally {
+    await fs.rm(root, { recursive: true, force: true });
+  }
+});
