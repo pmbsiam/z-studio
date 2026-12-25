@@ -58,3 +58,10 @@ The initial Node-only project resolver uses the selected canonical project direc
 The internal behavior runtime is not an arbitrary code executor. It accepts typed internal IR only; checks element and page symbols against the loaded project; validates work/task/action/activity references; permits only the explicitly supported click and pointer-touch triggers; uses own-property capability lookup; requires trusted host adapters; bounds action steps, waits and concurrency; supports AbortSignal cancellation; and redacts adapter exception details. Act-changer navigation occurs only after its task succeeds.
 
 These are implementation controls with automated tests, not a claim that the entire Z runtime or every host adapter is secure. The future compiler lowering stage and every privileged adapter remain release-gated and must enforce the same trust boundaries.
+
+
+## Explorer file operations and first desktop capability
+
+The project Explorer can create, rename and delete regular `.z` pages only inside the canonical folder selected through the native directory picker. Names are restricted identifiers; `index.z` and `secrets.z` are reserved. Creation is exclusive (it never overwrites an existing page), rename refuses an existing destination, deletion is non-recursive, and renderer requests contain identifiers rather than filesystem paths. Unsaved content must be saved before rename; deletion requires a user confirmation. Reopen the project after rename/delete to recompute static dependency diagnostics.
+
+The first desktop capability adapter is `clipboardWriteText`. It accepts only a text payload up to 100 KiB, is exposed through a single-purpose preload method, and calls Electron's clipboard API in the trusted main process. It does not grant clipboard read access or arbitrary IPC. Network, database, filesystem, camera, microphone and other privileged adapters remain unavailable until individually implemented and permission-reviewed.
