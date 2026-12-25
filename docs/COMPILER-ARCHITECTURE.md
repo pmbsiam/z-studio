@@ -13,7 +13,8 @@ The editor currently runs the lexer, parser and semantic analyzer on the active 
 `analyzeZDocument(document)` currently:
 - Builds a case-sensitive element symbol table.
 - Builds per-element effective-property maps in source order, so the last declaration of the same property wins.
-- Collects `file:#identifier` page dependencies and the approved `act changer: complete act as then load #page.z.` destination, including declarations at the document root.\n- Extracts `act as` role metadata with an optional element ID scope.
+- Collects `file:#identifier` page dependencies and the approved `act changer: complete act as then load #page.z.` destination, including declarations at the document root.
+- Extracts `act as` role metadata with an optional element ID scope.
 - Validates approved position values and basic width/height numeric values and units.
 - Rejects empty `act as`, `act changer` and `error` declarations.
 - Reports source-located diagnostics without executing source values.
