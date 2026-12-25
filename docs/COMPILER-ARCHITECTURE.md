@@ -89,7 +89,7 @@ The Node test suite covers semantic property resolution, invalid semantic values
 
 ### Project-wide linker
 
-`linkZProject` constructs stable page and page-scoped element symbols across every resolved file, validates that all collected page references exist, and returns source-located diagnostics. `compileZProject` now includes linker diagnostics before lowering behavior IR. This is an initial linker: cross-page element-reference syntax and module visibility rules are not invented.
+`linkZProject` builds deterministic, case-sensitive project symbols for every resolved page and every page-scoped element. Page identities use `page:<name>`; element identities use `element:<page>:<id>`. `resolveZProjectSymbol` resolves page names or an element inside an explicitly named page and never falls back to case-insensitive matching. The compiled-project result exposes the link index for downstream compiler and IDE services. All statically collected page references are checked against the resolved page symbol table and produce source-located diagnostics when missing or differently cased.\n\nElement IDs remain page-scoped: two pages may each contain `sharedButton` without collision. No cross-page element-reference syntax, global element visibility, module aliasing, import namespaces or export rules are inferred. Those require explicit author approval before they become language behavior.
 
 ### Capability broker and permission lifecycle
 
