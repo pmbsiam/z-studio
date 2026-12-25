@@ -12,5 +12,5 @@ export async function compileZProject(projectDirectory:string,entry="index"):Pro
   if([...file.compilation.diagnostics,...file.semantic.diagnostics].some(x=>x.severity==="error"))continue;
   const lowered=lowerZBehavior(file.compilation.ast,file.semantic,pages);diagnostics.push(...lowered.diagnostics);if(lowered.ok)behaviors.set(name,lowered.program);
  }
- return {project,behaviors,diagnostics,ok:diagnostics.every(x=>x.severity!=="error")&&behaviors.size===project.files.size&&linked.ok};
+ return {project,link:linked,behaviors,diagnostics,ok:diagnostics.every(x=>x.severity!=="error")&&behaviors.size===project.files.size&&linked.ok};
 }
