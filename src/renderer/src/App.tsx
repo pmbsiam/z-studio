@@ -4,6 +4,7 @@ import type * as Monaco from "monaco-editor";
 import { Activity, Braces, ChevronDown, Code2, FileCode2, FolderOpen, Plus, Save, Search, Settings2, Smartphone, Terminal } from "lucide-react";
 import { registerZLanguage } from "./zLanguage";
 import { parseZSource } from "../../compiler";
+import { ZPreview } from "./ZPreview";
 
 declare global {
   interface Window { zStudio?: {
@@ -90,7 +91,7 @@ export default function App() {
           {compilation.diagnostics.map((item, index) => <p key={item.code + "-" + item.start.line + "-" + index} className="muted">{item.code} · {item.start.line}:{item.start.column} · {item.message}</p>)}
           <p className="muted">AST parser is active. Runtime, live rendering and export backends are still in development.</p></div>}</div>
       </section>
-      <aside className="preview"><div className="preview-head"><span><Smartphone size={14}/> LIVE PREVIEW</span><span className="preview-tag">9:16</span></div><div className="phone-frame"><div className="phone-screen"><div className="preview-placeholder"><div className="preview-icon"><Code2 size={25}/></div><b>Z UI Preview</b><p>Visual rendering will activate when the Z parser and renderer are implemented.</p></div></div></div><div className="preview-foot">MOBILE CANVAS · 9:16</div></aside>
+      <aside className="preview"><div className="preview-head"><span><Smartphone size={14}/> LIVE PREVIEW</span><span className="preview-tag">9:16</span></div><div className="phone-frame"><div className="phone-screen">{compilation.ok ? <ZPreview document={compilation.ast} /> : <div className="preview-placeholder"><div className="preview-icon"><Code2 size={25}/></div><b>Preview paused</b><p>Fix the Z syntax diagnostics to refresh the preview.</p></div>}</div></div><div className="preview-foot">MOBILE CANVAS · 9:16</div></aside>
     </main>
     <footer className="statusbar"><span><Braces size={13}/> Z</span><span>{lines} lines</span><span>{tab.content.length} characters</span><div className="spacer"/><span>{status}</span><span>Windows · Desktop</span></footer>
   </div>;
