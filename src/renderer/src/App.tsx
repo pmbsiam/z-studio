@@ -41,7 +41,12 @@ export default function App() {
   const editorRef = useRef<Monaco.editor.IStandaloneCodeEditor | null>(null);
   const monacoRef = useRef<typeof Monaco | null>(null);
   const lines=useMemo(()=>tab.content.split("\n").length,[tab.content]);
-  const compilation = useMemo(() => {\n    const parsed = parseZSource(tab.content, tab.name);\n    const semantic = analyzeZDocument(parsed.ast);\n    const diagnostics = [...parsed.diagnostics, ...semantic.diagnostics];\n    return { ...parsed, diagnostics, ok: parsed.ok && semantic.diagnostics.every(item => item.severity !== "error") };\n  }, [tab.content, tab.name]);
+  const compilation = useMemo(() => {
+    const parsed = parseZSource(tab.content, tab.name);
+    const semantic = analyzeZDocument(parsed.ast);
+    const diagnostics = [...parsed.diagnostics, ...semantic.diagnostics];
+    return { ...parsed, diagnostics, ok: parsed.ok && semantic.diagnostics.every(item => item.severity !== "error") };
+  }, [tab.content, tab.name]);
   const handleEditorMount: OnMount = (editor, monaco: typeof Monaco) => {
     registerZLanguage(monaco);
     editorRef.current = editor;
