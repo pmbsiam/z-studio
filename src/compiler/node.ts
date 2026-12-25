@@ -1,5 +1,12 @@
-export { loadZProject, Z_PROJECT_LIMITS } from "./project-resolver";
-export type { ZProjectResult, ZResolvedFile } from "./project-resolver";
-
+export { loadZProject,Z_PROJECT_LIMITS } from "./project-resolver";
+export type { ZProjectResult,ZResolvedFile } from "./project-resolver";
 export { compileZProject } from "./project-compiler";
 export type { ZCompiledProject } from "./project-compiler";
+export { linkZProject } from "./project-linker";
+export type { ZProjectSymbol,ZProjectLinkResult } from "./project-linker";
+export { validateZExpression } from "./expression-types";
+export type { ZValueType,ZExpression,ZExpressionResult } from "./expression-types";
+export { exportZProjectWeb } from "./backends/web";
+export type { ZWebExport } from "./backends/web";
+export { generateZAndroidProject } from "./backends/android";
+export type { ZAndroidProject } from "./backends/android";
