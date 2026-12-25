@@ -1,5 +1,5 @@
 import {lstat,mkdir,readFile,readdir,realpath,writeFile} from "node:fs/promises";
-import {dirname,isAbsolute,relative,resolve,sep} from "node:path";
+import {dirname,extname,isAbsolute,join,relative,resolve,sep} from "node:path";
 import {deflateRawSync} from "node:zlib";
 import type {ZElement,ZProperty} from "../types";
 import type {ZProjectResult} from "../project-resolver";
