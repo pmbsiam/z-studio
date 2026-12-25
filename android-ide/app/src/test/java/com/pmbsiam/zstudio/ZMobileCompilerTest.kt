@@ -156,4 +156,15 @@ div...
         assertFalse(bundle.values.any { String(it, Charsets.UTF_8).contains(secretValue) })
     }
 
+
+    @Test
+    fun rejectsNestedSecretsEnvironmentFiles() {
+        val project = ZMobileCompiler.compileProject(mapOf(
+            "index.z" to home,
+            "config/secrets.z" to "api key: \"DO_NOT_COMPILE\"."
+        ))
+        assertFalse(project.ok)
+        assertTrue(project.diagnostics.any { it.code == "Z3021" })
+    }
+
 }

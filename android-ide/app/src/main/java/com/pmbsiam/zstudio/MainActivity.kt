@@ -221,21 +221,31 @@ private fun ZStudioApp() {
             val loadedFiles = linkedMapOf<String, String>()
             val loadedFolders = mutableListOf<String>()
             var secretWarning = ""
+            var migratedLegacySecret = false
             projectDir.walkTopDown().forEach { item ->
                 if (item == projectDir) return@forEach
                 val relative = item.relativeTo(projectDir).invariantSeparatorsPath
                 if (item.isDirectory) loadedFolders.add(relative)
                 else if (item.isFile && item.extension.equals("z", true) && !item.name.startsWith(".")) {
-                    if (relative.equals("secrets.z", true)) {
+                    if (item.name.equals("secrets.z", true)) {
                         if (item.length() > 64 * 1024) {
                             secretWarning = "Legacy secrets.z exceeds 64 KiB; it was not loaded into memory or exported."
                         } else {
                             val body = runCatching { item.readText() }.getOrDefault("")
-                            val migrated = runCatching { ZIntegrationStore.saveProjectSecrets(context, currentProject, body) }
-                            if (migrated.isSuccess) item.delete()
-                            else {
-                                loadedFiles["secrets.z"] = body
-                                secretWarning = "Could not encrypt legacy secrets.z; plaintext file was retained. Check device Keystore."
+                            if (migratedLegacySecret) {
+                                loadedFiles[relative] = body
+                                secretWarning = "Multiple secrets.z files found; extra nested file must be removed or moved manually."
+                            } else {
+                                migratedLegacySecret = true
+                                val migrated = runCatching { ZIntegrationStore.saveProjectSecrets(context, currentProject, body) }
+                                if (migrated.isSuccess) {
+                                    item.delete()
+                                    loadedFiles["secrets.z"] = body
+                                    if (relative != "secrets.z") secretWarning = "Nested secrets.z was moved into the encrypted root vault."
+                                } else {
+                                    loadedFiles["secrets.z"] = body
+                                    secretWarning = "Could not encrypt legacy secrets.z; plaintext file was retained. Check device Keystore."
+                                }
                             }
                         }
                     } else loadedFiles[relative] = runCatching { item.readText() }.getOrDefault("")
@@ -274,7 +284,7 @@ private fun ZStudioApp() {
             folderSnapshot.forEach { path -> runCatching { safeChild(saveDirectory, path).mkdirs() } }
             fileSnapshot.forEach { (path, body) ->
                 runCatching {
-                    if (path.equals("secrets.z", true)) {
+                    if (path.substringAfterLast('/').equals("secrets.z", true)) {
                         require(path == "secrets.z") { "Only root secrets.z can use the secure vault." }
                         ZIntegrationStore.saveProjectSecrets(context, loadedProject, body)
                     } else {
@@ -298,7 +308,7 @@ private fun ZStudioApp() {
         scope.launch {
             val result = withContext(Dispatchers.IO) {
                 runCatching {
-                    if (savePath.equals("secrets.z", true)) {
+                    if (savePath.substringAfterLast('/').equals("secrets.z", true)) {
                         require(savePath == "secrets.z") { "Only root secrets.z can use the secure vault." }
                         ZIntegrationStore.saveProjectSecrets(context, saveProject, saveText)
                     } else {
@@ -330,6 +340,10 @@ private fun ZStudioApp() {
     fun addFile(pathValue: String) {
         val requestedPath = pathValue.trim().replace('\\', '/')
         val path = if (requestedPath.equals("secrets.z", true)) "secrets.z" else requestedPath
+        if (path.substringAfterLast('/').equals("secrets.z", true) && path != "secrets.z") {
+            status = "secrets.z is reserved at the project root for encrypted storage."
+            return
+        }
         if (!validRelativePath(path) || files.containsKey(path)) {
             status = "Invalid or existing .z file path"
             return
@@ -365,7 +379,7 @@ private fun ZStudioApp() {
             if (!files.containsKey(selectedFile)) openFile(files.keys.sorted().firstOrNull() ?: "index.z")
         } else {
             files.remove(path)
-            if (path.equals("secrets.z", true)) runCatching { ZIntegrationStore.removeProjectSecrets(context, currentProject) }
+            if (path == "secrets.z") runCatching { ZIntegrationStore.removeProjectSecrets(context, currentProject) }
             runCatching { safeChild(projectDir, path).delete() }
             if (selectedFile == path) {
                 val next = files.keys.sorted().firstOrNull()
@@ -382,8 +396,9 @@ private fun ZStudioApp() {
     fun renameFile(oldPath: String, newValue: String) {
         val requestedPath = newValue.trim().replace('\\', '/')
         val newPath = if (requestedPath.equals("secrets.z", true)) "secrets.z" else requestedPath
-        if (oldPath.equals("secrets.z", true)) {
-            status = "secrets.z is a reserved secure-vault file and cannot be renamed."
+        if (oldPath.substringAfterLast('/').equals("secrets.z", true) ||
+            (newPath.substringAfterLast('/').equals("secrets.z", true) && newPath != "secrets.z")) {
+            status = "secrets.z is a reserved root secure-vault file and cannot be renamed or nested."
             return
         }
         if (!validRelativePath(newPath) || files.containsKey(newPath)) {
@@ -478,7 +493,7 @@ private fun ZStudioApp() {
         if (uri != null) runCatching {
             context.contentResolver.openOutputStream(uri)?.use { raw ->
                 ZipOutputStream(raw).use { zip ->
-                    files.toSortedMap().filterKeys { !it.equals("secrets.z", true) }.forEach { (path, body) ->
+                    files.toSortedMap().filterKeys { !it.substringAfterLast('/').equals("secrets.z", true) }.forEach { (path, body) ->
                         zip.putNextEntry(ZipEntry(currentProject + "/" + path))
                         zip.write(body.toByteArray(Charsets.UTF_8))
                         zip.closeEntry()
@@ -619,7 +634,7 @@ private fun ZStudioApp() {
                 Text(selectedFile, color = TextMain, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             }
             TextButton(onClick = {
-                if (selectedFile.equals("secrets.z", true)) status = "Plaintext export of secrets.z is disabled for safety."
+                if (selectedFile.substringAfterLast('/').equals("secrets.z", true)) status = "Plaintext export of secrets.z is disabled for safety."
                 else exportFile.launch(selectedFile.substringAfterLast('/'))
             }) { Text("Export file", fontSize = 11.sp) }
             TextButton(onClick = { exportProject.launch(currentProject + ".zip") }) { Text("Project ZIP", fontSize = 11.sp) }
@@ -1026,7 +1041,7 @@ private fun ProjectFiles(
                     Icon(Icons.Default.Code, null, tint = if (path == selected) Accent else Blue, modifier = Modifier.size(17.dp))
                     Spacer(Modifier.width(8.dp))
                     Text(path, color = if (path == selected) TextMain else TextMuted, fontSize = 12.sp, modifier = Modifier.weight(1f))
-                    if (path.equals("secrets.z", true)) {
+                    if (path.substringAfterLast('/').equals("secrets.z", true)) {
                         Text("KEYSTORE", color = Green, fontSize = 8.sp, fontWeight = FontWeight.Bold)
                     } else {
                         IconButton(onClick = { onRenameFile(path) }, modifier = Modifier.size(30.dp)) {
