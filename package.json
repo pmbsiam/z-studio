@@ -1,0 +1,9 @@
+{
+  "name":"z-studio","version":"0.1.0","private":true,
+  "description":"Windows-first desktop IDE for the Z programming language",
+  "main":"./out/main/index.js",
+  "scripts":{"dev":"electron-vite dev","build":"tsc --noEmit && electron-vite build","preview":"electron-vite preview","dist:win":"npm run build && electron-builder --win nsis portable","typecheck":"tsc --noEmit"},
+  "dependencies":{"@monaco-editor/react":"^4.7.0","lucide-react":"^0.468.0","react":"^18.3.1","react-dom":"^18.3.1"},
+  "devDependencies":{"@types/node":"^22.10.2","@types/react":"^18.3.18","@types/react-dom":"^18.3.5","@vitejs/plugin-react":"^4.3.4","electron":"^33.2.1","electron-builder":"^25.1.8","electron-vite":"^3.0.0","typescript":"^5.7.2","vite":"^6.0.7"},
+  "build":{"appId":"com.pmbsiam.zstudio","productName":"Z Studio","directories":{"output":"release"},"files":["out/**/*","package.json"],"win":{"target":["nsis","portable"],"artifactName":"Z-Studio-${version}-${arch}.${ext}"},"nsis":{"oneClick":false,"allowToChangeInstallationDirectory":true}}
+}
