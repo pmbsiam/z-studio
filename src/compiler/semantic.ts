@@ -1,11 +1,15 @@
 import type { ZDiagnostic, ZDocument, ZElement, ZPosition, ZProperty } from "./types";
 
 export type ZPageReference = { name: string; location: ZPosition };
+export type ZRoleDeclaration = { targetId?: string; description: string; location: ZPosition };
+export type ZPageTransitionDeclaration = { page: string; location: ZPosition };
 export type ZSemanticResult = {
   diagnostics: ZDiagnostic[];
   symbols: Map<string, ZElement>;
   effectiveProperties: Map<string, Map<string, ZProperty>>;
   pageReferences: ZPageReference[];
+  roles: ZRoleDeclaration[];
+  pageTransitions: ZPageTransitionDeclaration[];
 };
 
 const IDENTIFIER = /^[A-Za-z][A-Za-z0-9]*$/;
@@ -30,6 +34,8 @@ export function analyzeZDocument(document: ZDocument): ZSemanticResult {
   const symbols = new Map<string, ZElement>();
   const effectiveProperties = new Map<string, Map<string, ZProperty>>();
   const pageReferences: ZPageReference[] = [];
+  const roles: ZRoleDeclaration[] = [];
+  const pageTransitions: ZPageTransitionDeclaration[] = [];
 
   const inspect = (property: ZProperty, owner?: ZElement): void => {
     const value = valueOf(property);
@@ -40,7 +46,7 @@ export function analyzeZDocument(document: ZDocument): ZSemanticResult {
       else symbols.set(value, owner);
     }
     if ((property.name === "width" || property.name === "height") && !DIMENSION.test(value)) {
-      diagnostics.push(issue("Z3003", `Invalid ${property.name}. Use a number, px, cm, in, %, or auto.`, property.location));
+      diagnostics.push(issue("Z3003", `Invalid ${property.name}. Use a number, px, cm, in or %.`, property.location));
     }
     if (property.name === "position" && !POSITION_VALUES.has(value)) {
       diagnostics.push(issue("Z3004", "Unsupported position value. Use a documented position such as left, center, top right or bottom left.", property.location));
@@ -50,8 +56,20 @@ export function analyzeZDocument(document: ZDocument): ZSemanticResult {
       if (!match) diagnostics.push(issue("Z3005", "Page references must use file:#identifier.", property.location));
       else pageReferences.push({ name: match[1], location: property.location });
     }
-    if ((property.name === "act as" || property.name === "act changer" || property.name === "error") && value.length === 0) {
-      diagnostics.push(issue("Z3006", `The "${property.name}" declaration cannot be empty.`, property.location));
+    if (property.name === "act as") {
+      if (value.length === 0 || value.length > 500) diagnostics.push(issue("Z3006", "The act-as role must contain 1–500 characters.", property.location));
+    }
+    if (property.name === "act changer") {
+      const match = /^complete act as then load #([A-Za-z][A-Za-z0-9]*)\.z$/.exec(value);
+      if (!match || match[1].toLowerCase() === "secrets") {
+        diagnostics.push(issue("Z3008", "Use the supported act-changer form: complete act as then load #page.z.", property.location));
+      } else {
+        pageReferences.push({ name: match[1], location: property.location });
+        pageTransitions.push({ page: match[1], location: property.location });
+      }
+    }
+    if (property.name === "error" && value.length === 0) {
+      diagnostics.push(issue("Z3006", "The error declaration cannot be empty.", property.location));
     }
   };
 
@@ -64,6 +82,10 @@ export function analyzeZDocument(document: ZDocument): ZSemanticResult {
     const idProperty = own.get("id");
     const id = idProperty ? valueOf(idProperty) : undefined;
     if (id && IDENTIFIER.test(id)) effectiveProperties.set(id, own);
+    const roleProperty = own.get("act as");
+    if (roleProperty && valueOf(roleProperty).length > 0 && valueOf(roleProperty).length <= 500) {
+      roles.push({ targetId: id && IDENTIFIER.test(id) ? id : undefined, description: valueOf(roleProperty), location: roleProperty.location });
+    }
     for (const child of element.children) visit(child);
   };
 
@@ -72,5 +94,5 @@ export function analyzeZDocument(document: ZDocument): ZSemanticResult {
     else inspect(node);
   }
 
-  return { diagnostics, symbols, effectiveProperties, pageReferences };
+  return { diagnostics, symbols, effectiveProperties, pageReferences, roles, pageTransitions };
 }
