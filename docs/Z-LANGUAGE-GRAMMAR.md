@@ -1,0 +1,93 @@
+# Z Language — Structural Grammar v0.1
+
+**Status:** Implemented subset, not a frozen complete language grammar. This document describes only the syntax currently recognized by the first lexer/parser. It does not approve new language features or define the unfinished runtime.
+
+## 1. Source model
+
+- Source files use the `.z` extension.
+- Source is processed as Unicode text, one physical line at a time.
+- Blank lines are ignored.
+- A line whose first non-whitespace characters are `//` is a comment.
+- Indentation is optional and does not determine element nesting.
+
+## 2. Recognized line forms
+
+The current lexer recognizes three forms:
+
+1. An element/block tag, such as `div...`, `button..`, `h1..`, `receiving data...` or `sending data...`.
+2. A property declaration, such as `color: red.`, `border radius: 10px.` or `text: স্বাগতম.`.
+3. An invalid line, which produces a source-located diagnostic.
+
+The recognized structural subset can be summarized as:
+
+```text
+Source          := Line*
+Line            := Blank | Comment | ElementTag | Property | Invalid
+Comment         := "//" Text
+ElementTag      := ElementName Dot+
+Property        := PropertyName ":" OptionalSpace Value "."
+ElementName     := EnglishIdentifier | "receiving data" | "sending data"
+EnglishIdentifier := EnglishLetter (EnglishLetter | Digit)*
+PropertyName    := EnglishLetter (EnglishLetter | Space)*
+Dot             := "."
+```
+
+This is a line-level description, not a promise that every possible value or future block form is already supported.
+
+## 3. Element nesting and closing
+
+- The first occurrence of an element name with a dot count opens that element.
+- A matching occurrence with the same exact name and dot count closes the currently open element.
+- A child element must use fewer dots than its parent.
+- Names and dot counts must match exactly when closing.
+- A mismatched closing name, invalid nesting depth or unclosed element is a blocking error.
+- The parser does not repair malformed nesting or silently insert a closing tag.
+
+Example:
+
+```z
+div...
+  button..
+    text: Login.
+  button..
+div...
+```
+
+## 4. Properties and values
+
+- A property uses `property name: value.`.
+- Every property must end with a final period. Missing periods are errors.
+- The property name uses English letters and spaces; hyphens and underscores are not accepted.
+- Property names and identifiers are case-sensitive.
+- Values may contain spaces and Unicode text.
+- The final period terminates the property. Internal periods are retained as part of the value when the line has a later final terminator.
+- Repeated declarations are retained in source order in the AST. The approved semantic rule is last declaration wins for the same property on the same element.
+- Distinct property declarations are intended to be order-independent.
+
+## 5. Identifiers and file references
+
+- IDs currently accept an English letter followed by English letters or digits.
+- IDs are case-sensitive and duplicate exact IDs within one parsed file are errors.
+- The restricted file reference form is `file:#name.`.
+- The file identifier cannot contain path separators, periods, drive prefixes, traversal sequences or other filesystem path syntax.
+- Actual project-root resolution, symlink protection and multi-file loading are not implemented by this parser yet.
+
+## 6. Diagnostics currently emitted
+
+| Code | Meaning |
+|---|---|
+| `Z1001` | Invalid Z statement |
+| `Z1002` | Invalid property statement or missing final period |
+| `Z2001` | Mismatched closing tag |
+| `Z2002` | Child dot-depth is invalid |
+| `Z2003` | Invalid element ID |
+| `Z2004` | Duplicate ID in the file |
+| `Z2005` | Invalid or unsafe file reference |
+| `Z2006` | Unclosed element |
+| `Z2007` | Possible hard-coded credential |
+
+Each diagnostic includes a file, line, column and offset. Credential diagnostics deliberately do not include the suspected secret value.
+
+## 7. Explicitly not defined by this grammar
+
+This structural grammar does not yet define expressions, conditions, loops, variable declarations, data types, work/task/action/activity execution, event-handler syntax, API transport blocks, storage, component parameters, style inheritance, or platform capabilities. Those features must not be guessed from this subset. Unsupported syntax should produce a diagnostic rather than execute as JavaScript or HTML.
