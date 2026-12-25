@@ -103,7 +103,7 @@ async function readProjectSecrets(project: { root: string }): Promise<ProjectSec
   const secrets: ProjectSecrets = Object.create(null) as ProjectSecrets;
   for (const [name, value] of Object.entries(decoded)) {
     assertSecretName(name);
-    if (typeof value !== "string" || Buffer.byteLength(value, "utf8") > MAX_SECRET_VALUE_BYTES) throw new Error("Encrypted vault contains an invalid secret entry.");
+    if (typeof value !== "string" || Buffer.byteLength(value, "utf8") > (name === INTERNAL_AUTH_SESSION ? 24 * 1024 : MAX_SECRET_VALUE_BYTES)) throw new Error("Encrypted vault contains an invalid secret entry.");
     secrets[name] = value;
   }
   if (shouldReEncrypt) await writeProjectSecrets(root, secrets);
