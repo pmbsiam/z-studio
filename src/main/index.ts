@@ -492,16 +492,6 @@ ipcMain.handle("z:supabase-auth-oauth", async (event, payload: unknown) => {
   await startSupabaseOAuth(root, secrets, (payload as {provider:string}).provider);
   return { opened: true };
 });
-ipcMain.handle("z:supabase-auth-callback-pending", async event => {
-  trustedFrame(event);
-  const { project, root } = await getProjectForSecrets(event);
-  if (queuedAuthCallback) {
-    const queued = queuedAuthCallback; queuedAuthCallback = null;
-    const result = await completeSupabaseAuthCallback(root, queued);
-    notifyAuthCallback(result);
-  }
-  return publicAuthState(await loadSavedSupabaseSession(root, await readProjectSecrets(project)));
-});
 ipcMain.handle("z:supabase-auth-state", async event => {
   trustedFrame(event);
   const { project, root } = await getProjectForSecrets(event);
