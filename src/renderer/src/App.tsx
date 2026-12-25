@@ -1,0 +1,58 @@
+import { useMemo, useState } from "react";
+import Editor from "@monaco-editor/react";
+import { Activity, Braces, ChevronDown, Code2, FileCode2, FolderOpen, Play, Plus, Save, Search, Settings2, Smartphone, Terminal } from "lucide-react";
+
+declare global {
+  interface Window { zStudio?: {
+    openFile: () => Promise<{path:string;name:string;content:string}|null>;
+    saveFile: (payload:{path?:string;content:string}) => Promise<{path:string;name:string}|null>;
+  } }
+}
+const starter = `div...
+  background: #171923.
+  padding: 20px.
+  border radius: 18px.
+
+  h1..
+    text: Welcome to Z.
+    color: white.
+    font size: 24px.
+  h1..
+
+  button..
+    id: @startbtn.
+    text: Get started.
+    background: #7558ff.
+    color: white.
+  button..
+div...
+`;
+type FileTab = {name:string;path?:string;content:string};
+export default function App() {
+  const [tab,setTab]=useState<FileTab>({name:"main.z",content:starter});
+  const [dirty,setDirty]=useState(false);
+  const [status,setStatus]=useState("Ready");
+  const [consoleOpen,setConsoleOpen]=useState(true);
+  const lines=useMemo(()=>tab.content.split("\n").length,[tab.content]);
+  async function openFile(){ const f=await window.zStudio?.openFile(); if(f){setTab(f);setDirty(false);setStatus("Opened "+f.name);} }
+  async function saveFile(){ const f=await window.zStudio?.saveFile({path:tab.path,content:tab.content}); if(f){setTab({...tab,...f});setDirty(false);setStatus("Saved "+f.name);} }
+  function newFile(){setTab({name:"untitled.z",content:""});setDirty(false);setStatus("New Z file");}
+  return <div className="app-shell">
+    <header className="topbar"><div className="brand"><div className="brand-mark">Z</div><div><b>Z Studio</b><small>LANGUAGE WORKSPACE</small></div></div>
+      <div className="top-actions"><button onClick={newFile}><Plus size={15}/> New</button><button onClick={openFile}><FolderOpen size={15}/> Open</button><button className="primary" onClick={saveFile}><Save size={15}/> Save</button><span className="version">PREVIEW 0.1.0</span></div>
+    </header>
+    <div className="menubar"><span>File</span><span>Edit</span><span>Selection</span><span>View</span><span>Run</span><span>Help</span><div className="spacer"/><span className="workspace-label">Z LANGUAGE PROJECT <ChevronDown size={13}/></span></div>
+    <main className="workbench">
+      <aside className="activitybar"><div className="active"><FileCode2/></div><div><Search/></div><div><Braces/></div><div><Activity/></div><div className="bottom"><Settings2/></div></aside>
+      <aside className="sidebar"><div className="side-heading">EXPLORER <ChevronDown size={13}/></div><div className="project-name"><ChevronDown size={13}/> Z PROJECT</div><div className="file-row selected"><FileCode2 size={15}/>{tab.name}{dirty&&<i>●</i>}</div><div className="side-note">Open a .z file or create a new one to begin.</div>
+        <div className="outline"><span>OUTLINE</span><small>Structure appears here as Z parsing is added.</small></div>
+      </aside>
+      <section className="editor-area"><div className="tabbar"><div className="tab active"><FileCode2 size={14}/>{tab.name}{dirty&&<i>●</i>}<span className="close">×</span></div><div className="editor-tools"><span>UTF-8</span><span> Z</span></div></div>
+        <div className="editor-wrap"><Editor height="100%" language="plaintext" theme="vs-dark" value={tab.content} onChange={v=>{setTab({...tab,content:v??""});setDirty(true);}} options={{fontSize:14,fontFamily:"JetBrains Mono, Consolas, monospace",minimap:{enabled:true},padding:{top:18},lineNumbers:"on",scrollBeyondLastLine:false,wordWrap:"on",automaticLayout:true,tabSize:2,renderLineHighlight:"all"}} /></div>
+        <div className="console" style={{height:consoleOpen?170:32}}><div className="console-head"><div onClick={()=>setConsoleOpen(!consoleOpen)}><Terminal size={14}/> OUTPUT <span className="muted">PROBLEMS&nbsp;&nbsp; DEBUG CONSOLE</span></div><button onClick={()=>setConsoleOpen(!consoleOpen)}>{consoleOpen?"−":"+"}</button></div>{consoleOpen&&<div className="console-body"><p><span className="prompt">Z Studio</span> — {status}</p><p className="muted">Editor ready. Compiler integration is not available in this preview build yet.</p></div>}</div>
+      </section>
+      <aside className="preview"><div className="preview-head"><span><Smartphone size={14}/> LIVE PREVIEW</span><span className="preview-tag">9:16</span></div><div className="phone-frame"><div className="phone-screen"><div className="preview-placeholder"><div className="preview-icon"><Code2 size={25}/></div><b>Z UI Preview</b><p>Visual rendering will activate when the Z parser and renderer are implemented.</p></div></div></div><div className="preview-foot">MOBILE CANVAS · 9:16</div></aside>
+    </main>
+    <footer className="statusbar"><span><Braces size={13}/> Z</span><span>{lines} lines</span><span>{tab.content.length} characters</span><div className="spacer"/><span>{status}</span><span>Windows · Desktop</span></footer>
+  </div>;
+}
