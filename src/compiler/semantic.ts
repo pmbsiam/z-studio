@@ -31,47 +31,46 @@ export function analyzeZDocument(document: ZDocument): ZSemanticResult {
   const effectiveProperties = new Map<string, Map<string, ZProperty>>();
   const pageReferences: ZPageReference[] = [];
 
+  const inspect = (property: ZProperty, owner?: ZElement): void => {
+    const value = valueOf(property);
+    if (property.name === "id") {
+      if (!owner) diagnostics.push(issue("Z3007", "An element ID must be declared inside an element.", property.location));
+      else if (!IDENTIFIER.test(value)) diagnostics.push(issue("Z3001", "Invalid element ID. Use an English letter followed by English letters or numbers.", property.location));
+      else if (symbols.has(value)) diagnostics.push(issue("Z3002", `Duplicate element ID "${value}" in this page.`, property.location));
+      else symbols.set(value, owner);
+    }
+    if ((property.name === "width" || property.name === "height") && !DIMENSION.test(value)) {
+      diagnostics.push(issue("Z3003", `Invalid ${property.name}. Use a number, px, cm, in, %, or auto.`, property.location));
+    }
+    if (property.name === "position" && !POSITION_VALUES.has(value)) {
+      diagnostics.push(issue("Z3004", "Unsupported position value. Use a documented position such as left, center, top right or bottom left.", property.location));
+    }
+    if (property.name === "file") {
+      const match = /^#([A-Za-z][A-Za-z0-9]*)$/.exec(value);
+      if (!match) diagnostics.push(issue("Z3005", "Page references must use file:#identifier.", property.location));
+      else pageReferences.push({ name: match[1], location: property.location });
+    }
+    if ((property.name === "act as" || property.name === "act changer" || property.name === "error") && value.length === 0) {
+      diagnostics.push(issue("Z3006", `The "${property.name}" declaration cannot be empty.`, property.location));
+    }
+  };
+
   const visit = (element: ZElement): void => {
     const own = new Map<string, ZProperty>();
     for (const property of element.properties) {
       own.set(property.name, property);
-      const value = valueOf(property);
-
-      if (property.name === "id") {
-        if (!IDENTIFIER.test(value)) {
-          diagnostics.push(issue("Z3001", "Invalid element ID. Use an English letter followed by English letters or numbers.", property.location));
-        } else if (symbols.has(value)) {
-          diagnostics.push(issue("Z3002", `Duplicate element ID "${value}" in this page.`, property.location));
-        } else {
-          symbols.set(value, element);
-        }
-      }
-
-      if ((property.name === "width" || property.name === "height") && !DIMENSION.test(value)) {
-        diagnostics.push(issue("Z3003", `Invalid ${property.name}. Use a number, px, cm, in, %, or auto.`, property.location));
-      }
-
-      if (property.name === "position" && !POSITION_VALUES.has(value)) {
-        diagnostics.push(issue("Z3004", "Unsupported position value. Use a documented position such as left, center, top right or bottom left.", property.location));
-      }
-
-      if (property.name === "file") {
-        const match = /^#([A-Za-z][A-Za-z0-9]*)$/.exec(value);
-        if (!match) diagnostics.push(issue("Z3005", "Page references must use file:#identifier.", property.location));
-        else pageReferences.push({ name: match[1], location: property.location });
-      }
-
-      if ((property.name === "act as" || property.name === "act changer" || property.name === "error") && value.length === 0) {
-        diagnostics.push(issue("Z3006", `The "${property.name}" declaration cannot be empty.`, property.location));
-      }
+      inspect(property, element);
     }
     const idProperty = own.get("id");
     const id = idProperty ? valueOf(idProperty) : undefined;
-    if (id && IDENTIFIER.test(id) && !effectiveProperties.has(id)) effectiveProperties.set(id, own);
+    if (id && IDENTIFIER.test(id)) effectiveProperties.set(id, own);
     for (const child of element.children) visit(child);
   };
 
-  for (const node of document.body) if (node.kind === "element") visit(node);
+  for (const node of document.body) {
+    if (node.kind === "element") visit(node);
+    else inspect(node);
+  }
 
   return { diagnostics, symbols, effectiveProperties, pageReferences };
 }
