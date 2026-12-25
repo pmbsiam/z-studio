@@ -29,20 +29,24 @@ export function validateSupabaseProjectUrl(value: string): URL {
   return url;
 }
 
-function rejectPrivilegedKey(key: string): void {
-  if (key.startsWith("sb_secret_")) throw new Error("Supabase secret keys are not accepted by the client-data adapter.");
-  const parts = key.split(".");
-  if (parts.length === 3) {
-    try {
-      const payload = JSON.parse(Buffer.from(parts[1], "base64url").toString("utf8"));
-      if (payload?.role === "service_role") throw new Error("Supabase service_role keys are prohibited.");
-    } catch (error) {
-      if (error instanceof Error && error.message.includes("service_role")) throw error;
-      // Non-JWT publishable keys are handled by their explicit prefix below.
-    }
-    if (!key.startsWith("eyJ")) throw new Error("Unsupported Supabase API key format.");
-  } else if (!key.startsWith("sb_publishable_")) {
-    throw new Error("Use a Supabase publishable key or legacy anon key, never a secret key.");
+function readJwtRole(token: string): string | null {
+  const parts = token.split(".");
+  if (parts.length !== 3 || !parts[1]) return null;
+  try {
+    const payload = JSON.parse(Buffer.from(parts[1], "base64url").toString("utf8"));
+    return typeof payload?.role === "string" ? payload.role : null;
+  } catch { return null; }
+}
+
+function validateApiKey(key: string): void {
+  if (key.length > 4096) throw new Error("Supabase API key is too long.");
+  if (key.startsWith("sb_publishable_")) return;
+  if (readJwtRole(key) !== "anon") throw new Error("Use a Supabase publishable key or legacy anon key, never a service_role or secret key.");
+}
+
+function validateUserAccessToken(token: string): void {
+  if (token.length > 8192 || readJwtRole(token) !== "authenticated") {
+    throw new Error("SUPABASE_ACCESS_TOKEN must be a user access token with the authenticated role; service_role tokens are prohibited.");
   }
 }
 
@@ -69,11 +73,11 @@ function validateInput(input: unknown): SupabaseQueryInput {
       columns.some(column => typeof column !== "string" || !IDENTIFIER.test(column)))) {
     throw new Error("Supabase columns must be a list of safe column identifiers.");
   }
-  const values = input.values;
+  if (operation !== "select" && columns !== undefined) throw new Error("Columns projection is supported only for select.");\n  if (operation === "insert" && Object.keys(filters).length > 0) throw new Error("Insert does not accept filters.");\n  const values = input.values;
   if ((operation === "insert" || operation === "update") && (!isPlainRecord(values) || Object.keys(values).length === 0)) {
     throw new Error("Supabase insert and update require a non-empty values object.");
   }
-  if (values !== undefined && !isPlainRecord(values)) throw new Error("Supabase values must be a JSON object.");
+  if (values !== undefined && !isPlainRecord(values)) throw new Error("Supabase values must be a JSON object.");\n  if ((operation === "select" || operation === "delete") && values !== undefined) throw new Error("This Supabase operation does not accept values.");
   if (values !== undefined && Buffer.byteLength(JSON.stringify(values), "utf8") > MAX_BODY_BYTES) {
     throw new Error("Supabase request body exceeds 64 KiB.");
   }
