@@ -169,14 +169,7 @@ private fun highlightZ(source: String): AnnotatedString {
 private fun completionsFor(text: String, cursor: Int): List<String> {
     val before = text.substring(0, cursor.coerceIn(0, text.length))
     val current = before.substringAfterLast('\n')
-    val candidates = listOf(
-        "background: ", "color: ", "width: ", "height: ", "position: ", "time: ",
-        "act as: ", "act changer: ", "work: ", "task: ", "action: ", "activity: ",
-        "receiving data: ", "sending data: ", "element:#", "file:#"
-    )
-    val prefix = current.trimStart()
-    if (prefix.isEmpty()) return emptyList()
-    return candidates.filter { it.startsWith(prefix, ignoreCase = true) }.take(5)
+    return ZMobileCompiler.suggestions(current.trimStart())
 }
 
 @Composable
@@ -198,6 +191,9 @@ private fun ZStudioApp() {
     var status by remember { mutableStateOf("Ready") }
     var issues by remember { mutableStateOf<List<ZIssue>>(emptyList()) }
     var checkedFile by remember { mutableStateOf("") }
+    var runtimeEvents by remember { mutableStateOf<List<ZRuntimeEvent>>(emptyList()) }
+    var runtimeState by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    var runtimeMessage by remember { mutableStateOf("No debug session yet.") }
     var showProjectMenu by remember { mutableStateOf(false) }
     var showProjectDialog by remember { mutableStateOf(false) }
     var projectDialogMode by remember { mutableStateOf("manage") }
@@ -402,9 +398,14 @@ private fun ZStudioApp() {
 
     fun checkCurrentFile() {
         saveCurrent()
-        issues = validateZStructure(editorText)
+        val snapshot = files.toMap().toMutableMap().apply { put(selectedFile, editorText) }
+        val entry = if (snapshot.containsKey("index.z")) "index.z" else selectedFile
+        val compiled = ZMobileCompiler.compileProject(snapshot, entry)
+        issues = compiled.diagnostics.map {
+            ZIssue(it.line, it.file + ": " + it.message, it.severity)
+        }
         checkedFile = selectedFile
-        status = if (issues.isEmpty()) "No structural errors" else issues.size.toString() + " issue(s)"
+        status = if (compiled.ok) "Project compile successful" else issues.size.toString() + " compiler diagnostic(s)"
         screen = "Problems"
     }
 
@@ -422,10 +423,38 @@ private fun ZStudioApp() {
         } else status = "Project already exists"
     }
 
-    fun openTermux() {
+    fun runTermuxCommand(command: String, interactive: Boolean = true) {
         val launch = context.packageManager.getLaunchIntentForPackage("com.termux")
-        if (launch != null) context.startActivity(launch)
-        else Toast.makeText(context, "Install Termux first, then set up Kali NetHunter Rootless.", Toast.LENGTH_LONG).show()
+        if (launch == null) {
+            Toast.makeText(context, "Install Termux from the official NetHunter store first.", Toast.LENGTH_LONG).show()
+            return
+        }
+        try {
+            val intent = Intent("com.termux.RUN_COMMAND").apply {
+                setClassName("com.termux", "com.termux.app.RunCommandService")
+                putExtra("com.termux.RUN_COMMAND_PATH", "/data/data/com.termux/files/usr/bin/bash")
+                putExtra("com.termux.RUN_COMMAND_ARGUMENTS", arrayOf("-lc", command))
+                putExtra("com.termux.RUN_COMMAND_WORKDIR", "/data/data/com.termux/files/home")
+                putExtra("com.termux.RUN_COMMAND_BACKGROUND", !interactive)
+                putExtra("com.termux.RUN_COMMAND_SESSION_ACTION", "0")
+            }
+            context.startService(intent)
+            status = "Command sent to Termux. Grant RUN_COMMAND permission and enable allow-external-apps there."
+        } catch (error: Exception) {
+            context.startActivity(launch)
+            Toast.makeText(context, "Termux opened. Enable RUN_COMMAND permission and allow-external-apps, then retry.", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    fun openTermux() {
+        runTermuxCommand("nethunter", true)
+    }
+
+    fun installKaliRootless() {
+        runTermuxCommand(
+            "termux-setup-storage && pkg update -y && pkg install -y wget && wget -O install-nethunter-termux https://offs.ec/2MceZWr && chmod +x install-nethunter-termux && ./install-nethunter-termux",
+            true
+        )
     }
 
     Column(Modifier.fillMaxSize().background(Bg)) {
@@ -500,6 +529,19 @@ private fun ZStudioApp() {
             }
         }
 
+        val projectSnapshot = remember(files.toMap(), selectedFile, editorText) {
+            files.toMap().toMutableMap().apply { put(selectedFile, editorText) }
+        }
+        val projectEntry = if (projectSnapshot.containsKey("index.z")) "index.z" else selectedFile
+        val liveProject = remember(projectSnapshot, projectEntry) {
+            ZMobileCompiler.compileProject(projectSnapshot, projectEntry)
+        }
+        val activePageName = selectedFile.substringAfterLast('/').substringBeforeLast('.')
+        val activePage = liveProject.pages[activePageName]
+        val mobileRuntime = remember(currentProject, activePageName, activePage?.behavior) {
+            activePage?.let { ZMobileRuntime(it.behavior) }
+        }
+
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when (screen) {
                 "Editor" -> CodeEditor(
@@ -537,10 +579,36 @@ private fun ZStudioApp() {
                     onDeleteFolder = { deletePath(it, true) },
                     onRenameFile = { renameTarget = it; dialogValue = it; showRenameDialog = true }
                 )
-                "Preview" -> PreviewScreen(editorText)
+                "Preview" -> PreviewScreen(
+                    roots = activePage?.elements.orEmpty(),
+                    runtimeState = runtimeState,
+                    runtimeEvents = runtimeEvents,
+                    runtimeMessage = runtimeMessage,
+                    onElementClick = { elementId ->
+                        val runtime = mobileRuntime
+                        if (runtime == null) {
+                            runtimeMessage = "Compile the project and check the activity binding first."
+                        } else scope.launch {
+                            val result = runtime.dispatch(
+                                elementId = elementId,
+                                trigger = "click",
+                                onNavigate = { target ->
+                                    val targetFile = liveProject.pages[target]?.file
+                                    if (targetFile != null) { openFile(targetFile); true } else false
+                                },
+                                onStateChange = { next -> runtimeState = next }
+                            )
+                            runtimeEvents = result.events
+                            runtimeMessage = result.message
+                            status = result.message
+                        }
+                    }
+                )
+                "Debugger" -> DebuggerScreen(liveProject, activePageName, runtimeMessage, runtimeState, runtimeEvents)
                 "Terminal" -> TerminalScreen(
                     projectDir = projectDir,
                     onOpenTermux = { openTermux() },
+                    onInstallKali = { installKaliRootless() },
                     onOpenKaliGuide = {
                         context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.kali.org/docs/nethunter/nethunter-rootless/")))
                     }
@@ -564,7 +632,8 @@ private fun ZStudioApp() {
                 Triple("Files", Icons.Default.Folder, "Files"),
                 Triple("Preview", Icons.Default.Visibility, "Preview"),
                 Triple("Terminal", Icons.Default.Terminal, "Terminal"),
-                Triple("Problems", Icons.Default.BugReport, "Check")
+                Triple("Problems", Icons.Default.BugReport, "Check"),
+                Triple("Debugger", Icons.Default.PlayArrow, "Debug")
             )
             items.forEach { item ->
                 NavigationBarItem(
@@ -798,7 +867,7 @@ private fun ProjectFiles(
 }
 
 @Composable
-private fun TerminalScreen(projectDir: File, onOpenTermux: () -> Unit, onOpenKaliGuide: () -> Unit) {
+private fun TerminalScreen(projectDir: File, onOpenTermux: () -> Unit, onInstallKali: () -> Unit, onOpenKaliGuide: () -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
     var command by remember { mutableStateOf("") }
     var output by remember { mutableStateOf("Z Studio local shell\nAndroid app sandbox • project directory only\nType help for basic commands.\n") }
@@ -905,8 +974,14 @@ private fun TerminalScreen(projectDir: File, onOpenTermux: () -> Unit, onOpenKal
                 Text("Kali Linux environment", color = Color(0xFFFFD28A), fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
                 Text("Kali rootfs is not bundled inside this APK. Open Termux and use the official NetHunter Rootless setup to install Kali with PRoot.",
                     color = Color(0xFFD8CBAF), fontSize = 10.sp)
-                TextButton(onClick = onOpenKaliGuide, contentPadding = PaddingValues(0.dp)) {
-                    Text("Official Kali setup guide", color = Blue, fontSize = 10.sp)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = onInstallKali, contentPadding = PaddingValues(0.dp)) {
+                        Text("Install Kali Rootless", color = Color(0xFFFFD28A), fontSize = 10.sp)
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    TextButton(onClick = onOpenKaliGuide, contentPadding = PaddingValues(0.dp)) {
+                        Text("Official guide", color = Blue, fontSize = 10.sp)
+                    }
                 }
             }
         }
@@ -914,41 +989,64 @@ private fun TerminalScreen(projectDir: File, onOpenTermux: () -> Unit, onOpenKal
 }
 
 @Composable
-private fun PreviewScreen(source: String) {
-    val roots = remember(source) { parsePreviewTree(source) }
+private fun PreviewScreen(
+    roots: List<ZMobileElement>,
+    runtimeState: Map<String, String>,
+    runtimeEvents: List<ZRuntimeEvent>,
+    runtimeMessage: String,
+    onElementClick: (String) -> Unit
+) {
     Column(Modifier.fillMaxSize().padding(14.dp)) {
-        Text("Live Preview", color = TextMain, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-        Text("Updates as you edit • supported visual elements only", color = TextMuted, fontSize = 11.sp)
-        Spacer(Modifier.height(12.dp))
-        Surface(color = Color(0xFF090B10), shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxSize()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Z Runtime Preview", color = TextMain, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                Text("Compiled project • interactive click bindings", color = TextMuted, fontSize = 11.sp)
+            }
+            Text(if (roots.isEmpty()) "No page" else "RUN", color = Green, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+        }
+        Spacer(Modifier.height(10.dp))
+        Surface(color = Color(0xFF090B10), shape = RoundedCornerShape(20.dp), modifier = Modifier.weight(1f).fillMaxWidth()) {
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp)) {
-                roots.forEach { PreviewNode(it) }
-                if (roots.isEmpty()) Text("No previewable elements found.", color = TextMuted, modifier = Modifier.padding(14.dp))
+                roots.forEach { PreviewNode(it, onElementClick) }
+                if (roots.isEmpty()) Text("No compiled elements. Check the current page.", color = TextMuted, modifier = Modifier.padding(14.dp))
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Surface(color = Panel, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(10.dp)) {
+                Text(runtimeMessage, color = TextMain, fontSize = 11.sp)
+                if (runtimeState.isNotEmpty()) Text("State: " + runtimeState.entries.joinToString { it.key + "=" + it.value }, color = Green, fontSize = 10.sp)
+                runtimeEvents.takeLast(3).forEach { Text(it.message, color = if (it.status == "error") Red else TextMuted, fontSize = 10.sp) }
             }
         }
     }
 }
 
 @Composable
-private fun PreviewNode(node: ZNode) {
+private fun PreviewNode(node: ZMobileElement, onElementClick: (String) -> Unit) {
     val tag = node.name.lowercase()
-    val text = node.props["text"] ?: node.props["placeholder"] ?: ""
-    val padding = node.props["padding"]?.filter { it.isDigit() }?.toIntOrNull()?.coerceIn(0, 40) ?: 8
-    val radius = node.props["border radius"]?.filter { it.isDigit() }?.toIntOrNull()?.coerceIn(0, 40) ?: 8
-    val bg = parseColorOr(node.props["background"], Color.Transparent)
-    val fg = parseColorOr(node.props["color"], TextMain)
+    val text = node.property("text") ?: node.property("placeholder") ?: ""
+    val id = node.property("id")
+    val padding = node.property("padding")?.filter { it.isDigit() }?.toIntOrNull()?.coerceIn(0, 40) ?: 8
+    val radius = node.property("border radius")?.filter { it.isDigit() }?.toIntOrNull()?.coerceIn(0, 40) ?: 8
+    val bg = parseColorOr(node.property("background"), Color.Transparent)
+    val fg = parseColorOr(node.property("color"), TextMain)
     val isText = tag in listOf("h1", "h2", "h3", "p", "text", "label", "span")
     when {
         isText -> Text(text.ifBlank { tag }, color = fg,
-            fontSize = (node.props["font size"]?.filter { it.isDigit() }?.toIntOrNull() ?: if (tag == "h1") 23 else 14).coerceIn(10, 32).sp,
+            fontSize = (node.property("font size")?.filter { it.isDigit() }?.toIntOrNull() ?: if (tag == "h1") 23 else 14).coerceIn(10, 32).sp,
             fontWeight = if (tag.startsWith("h")) FontWeight.Bold else FontWeight.Normal,
             modifier = Modifier.fillMaxWidth().padding(padding.dp))
-        tag == "button" -> Button(onClick = {}, modifier = Modifier.fillMaxWidth().padding(padding.dp), shape = RoundedCornerShape(radius.dp)) {
+        tag == "button" -> Button(onClick = { id?.let(onElementClick) }, modifier = Modifier.fillMaxWidth().padding(padding.dp), shape = RoundedCornerShape(radius.dp)) {
             Text(text.ifBlank { "Button" }, color = fg)
         }
-        tag == "input" -> Surface(color = Panel2, shape = RoundedCornerShape(radius.dp), modifier = Modifier.fillMaxWidth().padding(padding.dp)) {
-            Text(node.props["placeholder"] ?: "Input field", color = TextMuted, modifier = Modifier.padding(13.dp), fontSize = 13.sp)
-        }
+        tag == "input" -> OutlinedTextField(
+            value = "",
+            onValueChange = {},
+            enabled = false,
+            placeholder = { Text(text.ifBlank { "Input field" }) },
+            modifier = Modifier.fillMaxWidth().padding(padding.dp)
+        )
         tag in listOf("image", "img", "video", "audio") -> Surface(color = Panel2, shape = RoundedCornerShape(radius.dp),
             modifier = Modifier.fillMaxWidth().padding(padding.dp).height(76.dp)) {
             Box(contentAlignment = Alignment.Center) { Text(tag.uppercase() + " PREVIEW", color = TextMuted, fontSize = 11.sp) }
@@ -956,7 +1054,46 @@ private fun PreviewNode(node: ZNode) {
         else -> Column(Modifier.fillMaxWidth().padding(vertical = 3.dp).background(bg, RoundedCornerShape(radius.dp))
             .border(1.dp, Color(0x223D4960), RoundedCornerShape(radius.dp)).padding(padding.dp)) {
             if (text.isNotBlank()) Text(text, color = fg, fontSize = 13.sp)
-            node.children.forEach { PreviewNode(it) }
+            node.children.forEach { PreviewNode(it, onElementClick) }
+        }
+    }
+}
+
+@Composable
+private fun DebuggerScreen(
+    project: ZMobileProjectResult,
+    page: String,
+    message: String,
+    state: Map<String, String>,
+    events: List<ZRuntimeEvent>
+) {
+    Column(Modifier.fillMaxSize().padding(14.dp).verticalScroll(rememberScrollState())) {
+        Text("Z Debugger", color = TextMain, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+        Text("Project: " + project.pages.size + " pages • Active: " + page, color = TextMuted, fontSize = 11.sp)
+        Spacer(Modifier.height(10.dp))
+        Surface(color = if (project.ok) Color(0xFF123126) else Color(0xFF321C27), shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(11.dp)) {
+                Text(if (project.ok) "Compiler: OK" else "Compiler: " + project.diagnostics.size + " diagnostic(s)",
+                    color = if (project.ok) Green else Red, fontWeight = FontWeight.SemiBold)
+                Text(message, color = TextMuted, fontSize = 11.sp)
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        Text("Runtime state", color = TextMain, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+        if (state.isEmpty()) Text("No state values yet.", color = TextMuted, fontSize = 11.sp)
+        state.forEach { (key, value) -> Text(key + " = " + value, color = Green, fontFamily = FontFamily.Monospace, fontSize = 11.sp) }
+        Spacer(Modifier.height(10.dp))
+        Text("Execution trace", color = TextMain, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+        if (events.isEmpty()) Text("Run a click-bound element in Preview to record an execution trace.", color = TextMuted, fontSize = 11.sp)
+        events.forEach { event ->
+            Text("#" + event.step + "  " + event.task + "  " + event.message,
+                color = if (event.status == "error") Red else TextMuted, fontFamily = FontFamily.Monospace, fontSize = 10.sp)
+        }
+        Spacer(Modifier.height(10.dp))
+        Text("Compiler diagnostics", color = TextMain, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+        project.diagnostics.take(100).forEach { diagnostic ->
+            Text(diagnostic.file + ":" + diagnostic.line + "  " + diagnostic.code + "  " + diagnostic.message,
+                color = if (diagnostic.severity == "error") Red else Color(0xFFFFC078), fontSize = 10.sp)
         }
     }
 }
