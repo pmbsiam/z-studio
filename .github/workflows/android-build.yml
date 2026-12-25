@@ -39,4 +39,13 @@ jobs:
           npm run typecheck
           npm test
       - name: Build a generated Kotlin project into a real debug APK
+        env:
+          ANDROID_APK_ARTIFACT_PATH: ${{ github.workspace }}/artifacts/Z-Studio-Android-Smoke.apk
         run: node scripts/android-build-smoke.cjs
+      - name: Upload installable Android debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Z-Studio-Android-Debug-APK
+          path: artifacts/Z-Studio-Android-Smoke.apk
+          if-no-files-found: error
+          retention-days: 14

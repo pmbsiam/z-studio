@@ -60,7 +60,15 @@ div...
     const apk = path.join(root, "app", "build", "outputs", "apk", "debug", "app-debug.apk");
     const info = await fs.stat(apk);
     assert.ok(info.isFile() && info.size > 0, "Gradle produced no APK.");
-    process.stdout.write("Android Gradle smoke build passed; APK bytes: " + info.size + "\n");
+    if (process.env.ANDROID_APK_ARTIFACT_PATH) {
+      const artifactPath = path.resolve(process.env.ANDROID_APK_ARTIFACT_PATH);
+      await fs.mkdir(path.dirname(artifactPath), { recursive: true });
+      await fs.copyFile(apk, artifactPath);
+      const artifactInfo = await fs.stat(artifactPath);
+      assert.ok(artifactInfo.isFile() && artifactInfo.size === info.size, "APK artifact copy failed verification.");
+      process.stdout.write("Android APK artifact copied to " + artifactPath + "\\n");
+    }
+    process.stdout.write("Android Gradle smoke build passed; APK bytes: " + info.size + "\\n");
   } finally {
     await fs.rm(root, { recursive: true, force: true });
   }
