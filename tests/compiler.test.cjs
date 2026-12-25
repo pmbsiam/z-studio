@@ -1,0 +1,71 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { parseZSource } = require("../.test-dist/parser.js");
+
+test("parses a valid nested Z element tree", () => {
+  const result = parseZSource(`div...
+  button..
+    id: loginbtn.
+    text: Login.
+  button..
+div...`);
+  assert.equal(result.ok, true);
+  assert.equal(result.ast.body.length, 1);
+  assert.equal(result.ast.body[0].children.length, 1);
+  assert.equal(result.ast.body[0].children[0].name, "button");
+});
+
+test("rejects a mismatched closing element", () => {
+  const result = parseZSource("div...\nspan...\n");
+  assert.equal(result.ok, false);
+  assert.ok(result.diagnostics.some(item => item.code === "Z2001"));
+});
+
+test("rejects a property without its mandatory final period", () => {
+  const result = parseZSource("color: red");
+  assert.equal(result.ok, false);
+  assert.ok(result.diagnostics.some(item => item.code === "Z1002"));
+});
+
+test("rejects duplicate IDs within one file", () => {
+  const result = parseZSource(`div...
+  button..
+    id: loginbtn.
+  button..
+  button..
+    id: loginbtn.
+  button..
+div...`);
+  assert.equal(result.ok, false);
+  assert.ok(result.diagnostics.some(item => item.code === "Z2004"));
+});
+
+test("treats ID names as case-sensitive", () => {
+  const result = parseZSource(`div...
+  button..
+    id: LoginBtn.
+  button..
+  button..
+    id: loginbtn.
+  button..
+div...`);
+  assert.equal(result.ok, true);
+});
+
+test("rejects path traversal in file references", () => {
+  const result = parseZSource("file:#../../secrets.");
+  assert.equal(result.ok, false);
+  assert.ok(result.diagnostics.some(item => item.code === "Z2005"));
+});
+
+test("rejects child elements with an equal or greater dot depth", () => {
+  const result = parseZSource("div..\nspan...\n");
+  assert.equal(result.ok, false);
+  assert.ok(result.diagnostics.some(item => item.code === "Z2002"));
+});
+
+test("reports unclosed elements", () => {
+  const result = parseZSource("div...\n");
+  assert.equal(result.ok, false);
+  assert.ok(result.diagnostics.some(item => item.code === "Z2006"));
+});
