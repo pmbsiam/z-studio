@@ -21,7 +21,7 @@ function renderElement(element:ZElement,parent:string,b:Builder,depth:number):vo
  b.lines.push(pad+"val "+n+" = "+type+"(this).apply {");
  if(type==="LinearLayout"){
   const orientation=(value(p.get("arrangement"))||value(p.get("orientation"))).toLowerCase();
-  b.lines.push(pad+"  orientation = if ("+q(orientation)+" == \\"horizontal\\") LinearLayout.HORIZONTAL else LinearLayout.VERTICAL");
+  b.lines.push(pad+'  orientation = if ('+q(orientation)+' == "horizontal") LinearLayout.HORIZONTAL else LinearLayout.VERTICAL');
  }
  if(type==="Button"||type==="TextView")b.lines.push(pad+"  text = "+q(label||(name==="video"?"Video unavailable":name==="audio"?"Audio unavailable":"")));
  if(type==="EditText"){b.lines.push(pad+"  hint = "+q(value(p.get("placeholder"))||label));b.lines.push(pad+"  inputType = android.text.InputType.TYPE_CLASS_TEXT");}
