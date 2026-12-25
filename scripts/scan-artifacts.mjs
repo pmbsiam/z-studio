@@ -23,7 +23,7 @@ const signatures = [
   { name: "JWT-like token", pattern: /eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/ },
   {
     name: "credential assignment",
-    pattern: /(?:client_secret|service_role|api_key|access_token|refresh_token)\s*[:=]\s*["']?(?!SECURE_CREDENTIAL_REFERENCE|REDACTED|PLACEHOLDER)[A-Za-z0-9._-]{16,}/i
+    pattern: /(?:client_secret|service_role|api_key|access_token|refresh_token)\s*[:=]\s*(?:(["'])[A-Za-z0-9._-]{16,}\1|(?![A-Za-z_$][A-Za-z0-9_$]*\s*(?:\.|\[))[A-Za-z0-9_-]{24,})/i
   }
 ];
 
