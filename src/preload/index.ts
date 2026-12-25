@@ -17,6 +17,12 @@ contextBridge.exposeInMainWorld("zStudio", Object.freeze({
   deleteSecret: (name: string): Promise<{ deleted: boolean; names: string[] }> => ipcRenderer.invoke("z:secrets-delete", { name }),
   supabaseQuery: (input: unknown): Promise<unknown> => ipcRenderer.invoke("z:supabase-query", input),
   supabaseAuthState: (): Promise<{authenticated:boolean;user:{id:string;email:string|null}|null;expiresAt:number|null}> => ipcRenderer.invoke("z:supabase-auth-state"),
+  supabaseOAuth: (provider:string): Promise<{opened:boolean}> => ipcRenderer.invoke("z:supabase-auth-oauth",{provider}),
+  onSupabaseAuthCallback: (callback:(result:{ok:boolean;message:string})=>void): (()=>void) => {
+    const listener = (_event: Electron.IpcRendererEvent, result:{ok:boolean;message:string}) => callback(result);
+    ipcRenderer.on("z:supabase-auth-callback", listener);
+    return () => ipcRenderer.removeListener("z:supabase-auth-callback", listener);
+  },
   supabaseSignIn: (email:string,password:string): Promise<{authenticated:boolean;user:{id:string;email:string|null}|null;expiresAt:number|null}> => ipcRenderer.invoke("z:supabase-auth-sign-in",{email,password}),
   supabaseSignUp: (email:string,password:string): Promise<{authenticated:boolean;user:{id:string;email:string|null}|null;expiresAt:number|null;needsEmailConfirmation:boolean}> => ipcRenderer.invoke("z:supabase-auth-sign-up",{email,password}),
   supabaseSignOut: (): Promise<{authenticated:boolean;user:null;expiresAt:null}> => ipcRenderer.invoke("z:supabase-auth-sign-out"),
