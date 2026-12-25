@@ -200,6 +200,7 @@ private fun ZStudioApp() {
     var checkedFile by remember { mutableStateOf("") }
     var showProjectMenu by remember { mutableStateOf(false) }
     var showProjectDialog by remember { mutableStateOf(false) }
+    var projectDialogMode by remember { mutableStateOf("manage") }
     var showNewFileDialog by remember { mutableStateOf(false) }
     var showNewFolderDialog by remember { mutableStateOf(false) }
     var showRenameDialog by remember { mutableStateOf(false) }
@@ -257,6 +258,16 @@ private fun ZStudioApp() {
 
     fun saveCurrent() {
         files[selectedFile] = editorText
+        val saveDirectory = projectDir
+        val savePath = selectedFile
+        val saveText = editorText
+        scope.launch(Dispatchers.IO) {
+            runCatching {
+                val target = safeChild(saveDirectory, savePath)
+                target.parentFile?.mkdirs()
+                target.writeText(saveText)
+            }
+        }
         status = "Saved " + selectedFile
     }
 
@@ -446,6 +457,8 @@ private fun ZStudioApp() {
                     Divider()
                     DropdownMenuItem(text = { Text("Manage projects…") }, onClick = {
                         showProjectMenu = false
+                        projectDialogMode = "manage"
+                        dialogValue = ""
                         showProjectDialog = true
                         screen = "Projects"
                     })
@@ -501,7 +514,7 @@ private fun ZStudioApp() {
                     projects = projectNames,
                     current = currentProject,
                     onOpen = { openProject(it); screen = "Editor" },
-                    onCreate = { dialogValue = "Project" ; showProjectDialog = true },
+                    onCreate = { projectDialogMode = "create"; dialogValue = ""; showProjectDialog = true },
                     onDelete = { deleteProject(it) },
                     onRename = { old, new ->
                         val clean = new.trim()
@@ -567,13 +580,13 @@ private fun ZStudioApp() {
     }
 
     if (showProjectDialog) {
-        val createMode = dialogValue == "Project"
+        val createMode = projectDialogMode == "create"
         AlertDialog(
             onDismissRequest = { showProjectDialog = false; dialogValue = "" },
             title = { Text(if (createMode) "Create project" else "Manage projects") },
             text = {
                 if (createMode) {
-                    OutlinedTextField(value = dialogValue.removePrefix("Project").trim(), onValueChange = { dialogValue = "Project " + it },
+                    OutlinedTextField(value = dialogValue, onValueChange = { dialogValue = it },
                         singleLine = true, label = { Text("Project name") })
                 } else {
                     Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
@@ -591,7 +604,7 @@ private fun ZStudioApp() {
             },
             confirmButton = {
                 TextButton(onClick = {
-                    if (createMode) createProject(dialogValue.removePrefix("Project").trim())
+                    if (createMode) createProject(dialogValue)
                     else if (dialogValue.isNotBlank()) {
                         val newName = dialogValue
                         val old = currentProject
