@@ -89,6 +89,8 @@ The author-defined syntax is based on four special characters:
 
 ### 6.1 Property and value
 
+**Author decision (2026-12-25):** Property declarations within an element may appear in any order. No property depends on another property's position or declaration order; changing their order must not change the meaning or result of the element. This independence does not override the separate last-declaration-wins rule when the exact same property is repeated on the same element.
+
 **Author decision (2026-12-25):** If the same property is declared more than once on the same element, the last declaration in source order wins. Earlier declarations are overridden for that element; this rule does not by itself define inheritance or cross-element styling precedence.
 
 **Author decision (2026-12-25):** Property values may contain spaces and multiple words. Spaces inside a value are part of that value; they do not terminate the statement. The mandatory final `.` still terminates the property statement.
@@ -308,6 +310,7 @@ These are specification gaps, not permission to invent syntax. The author may de
 
 ## 13. Decisions required before grammar freeze
 
+| ZSPEC-16 | **Resolved:** property order is fully flexible; distinct properties do not depend on one another's position. Repeated identical properties still follow last-declaration-wins. | Decision recorded 2026-12-25. |
 | ZSPEC-15 | **Resolved:** repeated declarations of the same property on one element use the last declaration in source order. | Decision recorded 2026-12-25. |
 | ZSPEC-14 | **Resolved:** property values may contain spaces and multiple words; the mandatory final `.` terminates the statement. | Decision recorded 2026-12-25. |
 | ZSPEC-13 | **Resolved:** every property statement must end with a mandatory `.`; missing terminators are syntax errors. | Decision recorded 2026-12-25. |
