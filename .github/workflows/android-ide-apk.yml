@@ -33,6 +33,10 @@ jobs:
           gradle-version: "8.9"
       - name: Run native Z compiler and runtime tests
         run: gradle --no-daemon --stacktrace -p android-ide :app:testDebugUnitTest
+      - name: Compile the generated native Android project
+        run: gradle --no-daemon --stacktrace -p android-ide/build/generated-z-app :app:assembleDebug
+      - name: Verify generated app APK
+        run: test -s android-ide/build/generated-z-app/app/build/outputs/apk/debug/app-debug.apk
       - name: Build the native Z Studio IDE APK
         run: gradle --no-daemon --stacktrace -p android-ide :app:assembleDebug
       - name: Verify APK

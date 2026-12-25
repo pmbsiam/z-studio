@@ -1,6 +1,7 @@
 package com.pmbsiam.zstudio
 
 import kotlinx.coroutines.runBlocking
+import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -117,6 +118,29 @@ div...
         val excessive = ZMobileCompiler.compileProject(mapOf("index.z" to "div...\n  width: 999999999px.\ndiv..."))
         assertFalse(excessive.ok)
         assertTrue(excessive.diagnostics.any { it.code == "Z3003" })
+    }
+
+
+    @Test
+    fun writesGeneratedAndroidProjectForRealGradleBuildInCi() {
+        val project = ZMobileCompiler.compileProject(mapOf("index.z" to index, "home.z" to home))
+        assertTrue(project.diagnostics.joinToString("\\n") { it.message }, project.ok)
+        val bundle = ZBuildExporter.export(project, "android")
+        var androidRoot = File(System.getProperty("user.dir")).canonicalFile
+        while (androidRoot.parentFile != null && !File(androidRoot, "settings.gradle.kts").isFile) {
+            androidRoot = androidRoot.parentFile
+        }
+        assertTrue("Could not locate android-ide Gradle root", File(androidRoot, "settings.gradle.kts").isFile)
+        val output = File(androidRoot, "build/generated-z-app")
+        output.deleteRecursively()
+        bundle.forEach { (relative, bytes) ->
+            val target = File(output, relative)
+            require(target.canonicalPath.startsWith(output.canonicalPath + File.separator))
+            target.parentFile?.mkdirs()
+            target.writeBytes(bytes)
+        }
+        assertTrue(File(output, "app/src/main/java/com/pmbsiam/zgenerated/MainActivity.kt").isFile)
+        assertTrue(File(output, "app/build.gradle.kts").isFile)
     }
 
 }
