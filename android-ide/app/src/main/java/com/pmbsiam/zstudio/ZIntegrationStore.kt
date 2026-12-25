@@ -54,6 +54,54 @@ object ZIntegrationStore {
         cipher.init(Cipher.DECRYPT_MODE,key(),GCMParameterSpec(128,iv))
         return String(cipher.doFinal(body),Charsets.UTF_8)
     }
+
+    private fun encryptBound(value:String,aad:String):String {
+        val cipher=Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE,key())
+        cipher.updateAAD(aad.toByteArray(Charsets.UTF_8))
+        return Base64.encodeToString(cipher.iv+cipher.doFinal(value.toByteArray(Charsets.UTF_8)),Base64.NO_WRAP)
+    }
+
+    private fun decryptBound(value:String,aad:String):String {
+        val packed=Base64.decode(value,Base64.NO_WRAP)
+        require(packed.size>12){"Encrypted project secret file is malformed."}
+        val cipher=Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.DECRYPT_MODE,key(),GCMParameterSpec(128,packed.copyOfRange(0,12)))
+        cipher.updateAAD(aad.toByteArray(Charsets.UTF_8))
+        return String(cipher.doFinal(packed.copyOfRange(12,packed.size)),Charsets.UTF_8)
+    }
+
+    private fun projectSecretPrefKey(projectName:String):String {
+        require(projectName.matches(Regex("[A-Za-z0-9_-]{1,48}"))){"Invalid project name for secure secrets."}
+        return "project-secrets:"+projectName
+    }
+
+    /** Stores the reserved root secrets.z source encrypted with Android Keystore and project-bound AES-GCM AAD. */
+    fun saveProjectSecrets(context:Context,projectName:String,source:String) {
+        require(source.toByteArray(Charsets.UTF_8).size<=64*1024){"secrets.z exceeds the 64 KiB secure-vault limit."}
+        val key=projectSecretPrefKey(projectName)
+        val encrypted=encryptBound(source,"zstudio|"+projectName+"|secrets.z|v1")
+        prefs(context).edit().putString(key,encrypted).apply()
+    }
+
+    fun loadProjectSecrets(context:Context,projectName:String):String? {
+        val key=projectSecretPrefKey(projectName)
+        val encrypted=prefs(context).getString(key,null)?:return null
+        return decryptBound(encrypted,"zstudio|"+projectName+"|secrets.z|v1")
+    }
+
+    fun removeProjectSecrets(context:Context,projectName:String) {
+        prefs(context).edit().remove(projectSecretPrefKey(projectName)).apply()
+    }
+
+    fun renameProjectSecrets(context:Context,oldName:String,newName:String) {
+        val oldKey=projectSecretPrefKey(oldName)
+        val newKey=projectSecretPrefKey(newName)
+        val encrypted=prefs(context).getString(oldKey,null)?:return
+        val source=decryptBound(encrypted,"zstudio|"+oldName+"|secrets.z|v1")
+        val replacement=encryptBound(source,"zstudio|"+newName+"|secrets.z|v1")
+        prefs(context).edit().putString(newKey,replacement).remove(oldKey).apply()
+    }
     private fun apiArray(context:Context):JSONArray=runCatching { JSONArray(prefs(context).getString("apis","[]")) }.getOrDefault(JSONArray())
     fun apiProfiles(context:Context):List<ZApiProfile> {
         val arr=apiArray(context)

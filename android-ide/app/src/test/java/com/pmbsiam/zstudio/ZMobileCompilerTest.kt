@@ -143,4 +143,17 @@ div...
         assertTrue(File(output, "app/build.gradle.kts").isFile)
     }
 
+
+    @Test
+    fun secretsFileIsNotCompiledOrIncludedInBuildExports() {
+        val secretValue = "MOBILE_IDE_SECRET_MUST_NOT_LEAK"
+        val project = ZMobileCompiler.compileProject(
+            mapOf("index.z" to home, "secrets.z" to "api key: \""+secretValue+"\".")
+        )
+        assertTrue(project.diagnostics.joinToString("\\n") { it.message }, project.ok)
+        assertFalse(project.pages.containsKey("secrets"))
+        val bundle = ZBuildExporter.export(project, "web")
+        assertFalse(bundle.values.any { String(it, Charsets.UTF_8).contains(secretValue) })
+    }
+
 }

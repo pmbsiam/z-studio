@@ -230,6 +230,7 @@ object ZMobileCompiler {
                 return@forEach
             }
             if(!path.endsWith(".z",true)) return@forEach
+            if(path.equals("secrets.z",true)) return@forEach
             val byteCount=source.toByteArray(Charsets.UTF_8).size
             if(byteCount>MAX_FILE_BYTES) {
                 issue(diagnostics,path,1,"Z3019","Source file exceeds the 512 KiB compiler limit.")

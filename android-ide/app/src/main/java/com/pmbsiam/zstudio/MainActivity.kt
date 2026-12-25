@@ -220,61 +220,89 @@ private fun ZStudioApp() {
             projectDir.mkdirs()
             val loadedFiles = linkedMapOf<String, String>()
             val loadedFolders = mutableListOf<String>()
+            var secretWarning = ""
             projectDir.walkTopDown().forEach { item ->
                 if (item == projectDir) return@forEach
                 val relative = item.relativeTo(projectDir).invariantSeparatorsPath
                 if (item.isDirectory) loadedFolders.add(relative)
                 else if (item.isFile && item.extension.equals("z", true) && !item.name.startsWith(".")) {
-                    loadedFiles[relative] = runCatching { item.readText() }.getOrDefault("")
+                    val body = runCatching { item.readText() }.getOrDefault("")
+                    if (relative.equals("secrets.z", true)) {
+                        val migrated = runCatching { ZIntegrationStore.saveProjectSecrets(context, currentProject, body) }
+                        if (migrated.isSuccess) item.delete()
+                        else secretWarning = "Could not encrypt legacy secrets.z; plaintext file was retained. Check device Keystore."
+                    } else loadedFiles[relative] = body
                 }
             }
-            if (loadedFiles.isEmpty()) loadedFiles["index.z"] = STARTER
-            Pair(loadedFiles, loadedFolders)
+            val secureSecrets = runCatching { ZIntegrationStore.loadProjectSecrets(context, currentProject) }
+                .onFailure { secretWarning = "Secure secrets.z could not be decrypted: " + (it.message ?: "Keystore error") }
+                .getOrNull()
+            if (secureSecrets != null) loadedFiles["secrets.z"] = secureSecrets
+            if (loadedFiles.keys.none { !it.equals("secrets.z", true) && it.endsWith(".z", true) }) loadedFiles["index.z"] = STARTER
+            Triple(loadedFiles, loadedFolders, secretWarning)
         }
         projectNames = listProjectNames(projectsRoot)
         files.clear()
         files.putAll(snapshot.first)
         folders.clear()
         folders.addAll(snapshot.second)
-        selectedFile = files.keys.sorted().firstOrNull() ?: "index.z"
+        selectedFile = if (files.containsKey("index.z")) "index.z" else files.keys.firstOrNull { !it.equals("secrets.z", true) } ?: "index.z"
         editorValue = TextFieldValue(highlightZ(files[selectedFile].orEmpty()))
         issues = emptyList()
         checkedFile = ""
         loadedProject = currentProject
         projectLoaded = true
-        status = "Opened project " + currentProject
+        status = if (snapshot.third.isNotBlank()) snapshot.third else "Opened project " + currentProject
     }
 
     LaunchedEffect(loadedProject, files.toMap(), folders.toList()) {
         if (!projectLoaded || loadedProject != currentProject || loadedProject.isBlank()) return@LaunchedEffect
         delay(350)
         val saveDirectory = File(projectsRoot, loadedProject)
-        withContext(Dispatchers.IO) {
+        val fileSnapshot = files.toMap()
+        val folderSnapshot = folders.toList()
+        val saveError = withContext(Dispatchers.IO) {
+            var firstError = ""
             saveDirectory.mkdirs()
-            folders.forEach { path -> runCatching { safeChild(saveDirectory, path).mkdirs() } }
-            files.forEach { (path, body) ->
+            folderSnapshot.forEach { path -> runCatching { safeChild(saveDirectory, path).mkdirs() } }
+            fileSnapshot.forEach { (path, body) ->
                 runCatching {
-                    val file = safeChild(saveDirectory, path)
-                    file.parentFile?.mkdirs()
-                    file.writeText(body)
-                }
+                    if (path.equals("secrets.z", true)) {
+                        require(path == "secrets.z") { "Only root secrets.z can use the secure vault." }
+                        ZIntegrationStore.saveProjectSecrets(context, loadedProject, body)
+                    } else {
+                        val file = safeChild(saveDirectory, path)
+                        file.parentFile?.mkdirs()
+                        file.writeText(body)
+                    }
+                }.onFailure { if (firstError.isBlank()) firstError = it.message ?: "Project save failed." }
             }
+            firstError
         }
+        if (saveError.isNotBlank()) status = "Save failed: " + saveError.take(160)
     }
 
     fun saveCurrent() {
         files[selectedFile] = editorText
+        val saveProject = currentProject
         val saveDirectory = projectDir
         val savePath = selectedFile
         val saveText = editorText
-        scope.launch(Dispatchers.IO) {
-            runCatching {
-                val target = safeChild(saveDirectory, savePath)
-                target.parentFile?.mkdirs()
-                target.writeText(saveText)
+        scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    if (savePath.equals("secrets.z", true)) {
+                        require(savePath == "secrets.z") { "Only root secrets.z can use the secure vault." }
+                        ZIntegrationStore.saveProjectSecrets(context, saveProject, saveText)
+                    } else {
+                        val target = safeChild(saveDirectory, savePath)
+                        target.parentFile?.mkdirs()
+                        target.writeText(saveText)
+                    }
+                }
             }
+            status = result.fold({ "Saved " + savePath }, { "Save failed: " + (it.message ?: "storage error").take(140) })
         }
-        status = "Saved " + selectedFile
     }
 
     fun openProject(name: String) {
@@ -329,6 +357,7 @@ private fun ZStudioApp() {
             if (!files.containsKey(selectedFile)) openFile(files.keys.sorted().firstOrNull() ?: "index.z")
         } else {
             files.remove(path)
+            if (path.equals("secrets.z", true)) runCatching { ZIntegrationStore.removeProjectSecrets(context, currentProject) }
             runCatching { safeChild(projectDir, path).delete() }
             if (selectedFile == path) {
                 val next = files.keys.sorted().firstOrNull()
@@ -344,6 +373,10 @@ private fun ZStudioApp() {
 
     fun renameFile(oldPath: String, newValue: String) {
         val newPath = newValue.trim().replace('\\', '/')
+        if (oldPath.equals("secrets.z", true)) {
+            status = "secrets.z is a reserved secure-vault file and cannot be renamed."
+            return
+        }
         if (!validRelativePath(newPath) || files.containsKey(newPath)) {
             status = "Invalid or existing destination file"
             return
@@ -366,6 +399,7 @@ private fun ZStudioApp() {
             return
         }
         runCatching { File(projectsRoot, name).deleteRecursively() }
+        runCatching { ZIntegrationStore.removeProjectSecrets(context, name) }
         projectNames = listProjectNames(projectsRoot)
         if (currentProject == name) currentProject = projectNames.first()
         status = "Deleted project " + name
@@ -429,14 +463,14 @@ private fun ZStudioApp() {
         if (uri != null) runCatching {
             context.contentResolver.openOutputStream(uri)?.use { raw ->
                 ZipOutputStream(raw).use { zip ->
-                    files.toSortedMap().forEach { (path, body) ->
+                    files.toSortedMap().filterKeys { !it.equals("secrets.z", true) }.forEach { (path, body) ->
                         zip.putNextEntry(ZipEntry(currentProject + "/" + path))
                         zip.write(body.toByteArray(Charsets.UTF_8))
                         zip.closeEntry()
                     }
                 }
             } ?: error("Unable to create project archive")
-            status = "Exported project ZIP"
+            status = "Exported project ZIP (secrets.z excluded)"
         }.onFailure { Toast.makeText(context, it.message ?: "Project export failed", Toast.LENGTH_LONG).show() }
     }
 
@@ -569,7 +603,10 @@ private fun ZStudioApp() {
                 Text("WORKSPACE / " + currentProject, color = TextMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                 Text(selectedFile, color = TextMain, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             }
-            TextButton(onClick = { exportFile.launch(selectedFile.substringAfterLast('/')) }) { Text("Export file", fontSize = 11.sp) }
+            TextButton(onClick = {
+                if (selectedFile.equals("secrets.z", true)) status = "Plaintext export of secrets.z is disabled for safety."
+                else exportFile.launch(selectedFile.substringAfterLast('/'))
+            }) { Text("Export file", fontSize = 11.sp) }
             TextButton(onClick = { exportProject.launch(currentProject + ".zip") }) { Text("Project ZIP", fontSize = 11.sp) }
         }
 
@@ -651,10 +688,20 @@ private fun ZStudioApp() {
                     onRename = { old, new ->
                         val clean = new.trim()
                         if (clean.matches(Regex("[A-Za-z0-9_-]{1,48}")) && !File(projectsRoot, clean).exists()) {
-                            File(projectsRoot, old).renameTo(File(projectsRoot, clean))
-                            projectNames = listProjectNames(projectsRoot)
-                            if (currentProject == old) currentProject = clean
-                            status = "Renamed project"
+                            val from = File(projectsRoot, old)
+                            val to = File(projectsRoot, clean)
+                            val moved = runCatching {
+                                ZIntegrationStore.renameProjectSecrets(context, old, clean)
+                                require(from.renameTo(to)) { "Project directory rename failed." }
+                            }
+                            if (moved.isSuccess) {
+                                projectNames = listProjectNames(projectsRoot)
+                                if (currentProject == old) currentProject = clean
+                                status = "Renamed project"
+                            } else {
+                                runCatching { ZIntegrationStore.renameProjectSecrets(context, clean, old) }
+                                status = moved.exceptionOrNull()?.message ?: "Project rename failed."
+                            }
                         } else status = "Invalid or existing project name"
                     }
                 )
@@ -964,8 +1011,12 @@ private fun ProjectFiles(
                     Icon(Icons.Default.Code, null, tint = if (path == selected) Accent else Blue, modifier = Modifier.size(17.dp))
                     Spacer(Modifier.width(8.dp))
                     Text(path, color = if (path == selected) TextMain else TextMuted, fontSize = 12.sp, modifier = Modifier.weight(1f))
-                    IconButton(onClick = { onRenameFile(path) }, modifier = Modifier.size(30.dp)) {
-                        Icon(Icons.Default.Edit, null, tint = TextMuted, modifier = Modifier.size(14.dp))
+                    if (path.equals("secrets.z", true)) {
+                        Text("KEYSTORE", color = Green, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                    } else {
+                        IconButton(onClick = { onRenameFile(path) }, modifier = Modifier.size(30.dp)) {
+                            Icon(Icons.Default.Edit, null, tint = TextMuted, modifier = Modifier.size(14.dp))
+                        }
                     }
                     IconButton(onClick = { onDeleteFile(path) }, modifier = Modifier.size(30.dp)) {
                         Icon(Icons.Default.Delete, null, tint = Red, modifier = Modifier.size(14.dp))
