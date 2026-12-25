@@ -16,6 +16,8 @@ export type ZBehaviorProgram = {
   tasks: ZTaskDefinition[];
   actions: ZActionDefinition[];
   activities: ZActivityDefinition[];
+  elements?: string[];
+  pages?: string[];
   roles?: ZRoleDefinition[];
   transitions?: ZActChangerDefinition[];
 };
@@ -64,19 +66,35 @@ export function createZBehaviorRuntime(
   if (!program || !Array.isArray(program.actions) || !Array.isArray(program.tasks) ||
       !Array.isArray(program.works) || !Array.isArray(program.activities) ||
       (program.roles !== undefined && !Array.isArray(program.roles)) ||
-      (program.transitions !== undefined && !Array.isArray(program.transitions))) {
+      (program.transitions !== undefined && !Array.isArray(program.transitions)) ||\n      (program.elements !== undefined && !Array.isArray(program.elements)) ||\n      (program.pages !== undefined && !Array.isArray(program.pages))) {
     throw new ZBehaviorConfigurationError("Behavior program has an invalid structure.");
   }
 
   const actions = new Map<string, ZActionDefinition>();
   const tasks = new Map<string, ZTaskDefinition>();
   const works = new Map<string, string>();
+  const elementIds = new Set<string>();
+  const allowedPages = new Set<string>();
   const activities = new Map<string, ZActivityDefinition[]>();
   const transitions = new Map<string, string>();
   const roles: ZRoleDefinition[] = [];
   const state: Record<string, unknown> = Object.create(null) as Record<string, unknown>;
   const controllers = new Set<AbortController>();
   let active = 0;
+
+  for (const id of program.elements ?? []) {
+    if (typeof id !== "string" || !NAME.test(id) || elementIds.has(id)) throw new ZBehaviorConfigurationError("Invalid or duplicate element symbol in behavior program.");
+    elementIds.add(id);
+  }
+  for (const page of program.pages ?? []) {
+    if (typeof page !== "string" || !NAME.test(page) || page.toLowerCase() === "secrets" || allowedPages.has(page)) {
+      throw new ZBehaviorConfigurationError("Invalid or duplicate page symbol in behavior program.");
+    }
+    allowedPages.add(page);
+  }
+  if ((program.works.length > 0 || program.activities.length > 0) && program.elements === undefined) {
+    throw new ZBehaviorConfigurationError("Behavior bindings require the semantic element symbol list.");
+  }
 
   const unique = (name: string, map: Map<string, unknown>, kind: string): void => {
     if (typeof name !== "string" || !NAME.test(name)) throw new ZBehaviorConfigurationError(`Invalid ${kind} name.`);
@@ -98,7 +116,7 @@ export function createZBehaviorRuntime(
           }
           return Object.freeze({ kind: "set state", key: step.key, value: step.value });
         case "navigate":
-          if (typeof step.page !== "string" || !NAME.test(step.page) || step.page.toLowerCase() === "secrets") throw new ZBehaviorConfigurationError("Invalid or prohibited navigation step.");
+          if (typeof step.page !== "string" || !NAME.test(step.page) || !allowedPages.has(step.page)) throw new ZBehaviorConfigurationError("Navigation target is not a declared page in the loaded project.");
           return Object.freeze({ kind: "navigate", page: step.page });
         case "wait":
           if (!Number.isInteger(step.milliseconds) || step.milliseconds < 0 || step.milliseconds > maxWait) {
@@ -130,7 +148,7 @@ export function createZBehaviorRuntime(
     works.set(work.elementId, work.task);
   }
   for (const activity of program.activities) {
-    if (!activity || typeof activity.elementId !== "string" || !NAME.test(activity.elementId) ||
+    if (!activity || typeof activity.elementId !== "string" || !NAME.test(activity.elementId) || !elementIds.has(activity.elementId) ||
         typeof activity.task !== "string" || !tasks.has(activity.task) || !TRIGGERS.has(activity.trigger)) {
       throw new ZBehaviorConfigurationError("An activity has an invalid element ID, trigger or task.");
     }
@@ -154,7 +172,7 @@ export function createZBehaviorRuntime(
   for (const transition of program.transitions ?? []) {
     if (!transition || typeof transition !== "object" || typeof transition.afterTask !== "string" ||
         !tasks.has(transition.afterTask) || typeof transition.page !== "string" ||
-        !NAME.test(transition.page) || transition.page.toLowerCase() === "secrets") {
+        !NAME.test(transition.page) || !allowedPages.has(transition.page)) {
       throw new ZBehaviorConfigurationError("Invalid act-changer transition. It must reference a known task and permitted page.");
     }
     if (transitions.has(transition.afterTask)) throw new ZBehaviorConfigurationError("A task cannot have multiple act-changer destinations.");
