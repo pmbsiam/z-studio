@@ -317,6 +317,8 @@ The exact binding lifecycle, empty state, loading state, refresh behavior, type 
 
 ## 10. Error and console behavior
 
+**Author decision (2026-12-25):** A declared `error:` message must be available in both places: the Z Studio/runtime developer console for diagnostics and the app screen for the end user. The console may include structured technical details; the app-facing message is the author-declared readable text. The exact UI presentation mechanism (inline, dialog, toast, or another surface) remains open.
+
 **Author decision (2026-12-25):** Z supports an author-declared `error:` tag/statement to specify the human-readable error message for a failed operation. Example:
 
 ```z
@@ -408,6 +410,7 @@ These are specification gaps, not permission to invent syntax. The author may de
 | ZSPEC-25 | **Resolved at capability level:** `time:` supports both automatic advance to the next page after a duration and timed display followed by close/hide. Mode-selection syntax and edge cases remain open. | Decision recorded 2026-12-25. |
 | ZSPEC-26 | **Resolved at concept level:** `act as:` declares a page/element role or responsibility (example: input collection and database sending); `act changer:` declares the transition after that work completes (example: then load `#home.z`). Exact grammar and completion/error semantics remain open. | Decision recorded 2026-12-25. |
 | ZSPEC-27 | **Resolved at message-declaration level:** an `error:` statement declares the human-readable error message for a failed operation (example: `error: login failed.`). Retry, fallback navigation and error-to-operation binding remain open. | Decision recorded 2026-12-25. |
+| ZSPEC-28 | **Resolved:** `error:` messages are presented both in the developer console and on the app screen; exact screen presentation style remains open. | Decision recorded 2026-12-25. |
 | ZSPEC-17 | **Partially resolved:** each child follows tag → its properties → its JavaScript-like functions/events → next sibling child. JavaScript-like behavior is a core, equally important language layer. Exact function/event grammar, execution model and interoperability remain open. | Decision recorded 2026-12-25. |
 | ZSPEC-16 | **Resolved:** property order is fully flexible; distinct properties do not depend on one another's position. Repeated identical properties still follow last-declaration-wins. | Decision recorded 2026-12-25. |
 | ZSPEC-15 | **Resolved:** repeated declarations of the same property on one element use the last declaration in source order. | Decision recorded 2026-12-25. |
