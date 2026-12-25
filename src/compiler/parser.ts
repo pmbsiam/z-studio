@@ -44,6 +44,7 @@ export function parseZSource(source: string, file = "main.z"): ZCompileResult {
   const ast: ZDocument = { kind: "document", file, body: [] };
   const stack: ZElement[] = [];
   const ids = new Map<string, ZPosition>();
+  const references: Array<{ id: string; location: ZPosition }> = [];
 
   const appendElement = (element: ZElement): void => {
     const parent = stack[stack.length - 1];
@@ -80,6 +81,14 @@ export function parseZSource(source: string, file = "main.z"): ZCompileResult {
       }
 
       const credentialValue = cleanValue(property.value);
+      for (const match of credentialValue.matchAll(/element:#([^\\s,;]+)/g)) {
+        const id = match[1];
+        if (!/^[A-Za-z][A-Za-z0-9]*$/.test(id)) {
+          diagnostics.push(diagnostic("Z2009", "Element references must use element:#identifier with a valid case-sensitive identifier.", token.location));
+        } else {
+          references.push({ id, location: token.location });
+        }
+      }
       const containsKnownSecret = SECRET_PATTERNS.some(pattern => pattern.test(credentialValue));
       if ((SENSITIVE_PROPERTY.test(property.name) && !isCredentialReference(credentialValue)) || containsKnownSecret) {
         diagnostics.push(diagnostic("Z2007", "Possible hard-coded credential detected. Move private credentials to the trusted secrets.z/backend flow; the value is intentionally not shown.", token.location));
@@ -119,6 +128,12 @@ export function parseZSource(source: string, file = "main.z"): ZCompileResult {
     };
     appendElement(element);
     stack.push(element);
+  }
+
+  for (const reference of references) {
+    if (!ids.has(reference.id)) {
+      diagnostics.push(diagnostic("Z2008", `Unknown element reference "element:#${reference.id}". Check the exact ID spelling and case.`, reference.location));
+    }
   }
 
   for (const unclosed of stack.reverse()) {
