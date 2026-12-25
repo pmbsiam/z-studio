@@ -84,3 +84,27 @@
 .web-asset-tools button svg{flex:0 0 auto}
 .web-export-actions>button{font-size:11px}
 @media(max-width:620px){.web-asset-tools{display:grid;grid-template-columns:1fr}.web-asset-form .web-use-discovered{grid-column:auto}}
+
+.build-dialog{width:min(760px,100%);max-height:90vh}
+.build-dialog>header{display:flex;align-items:center;gap:9px}
+.build-dialog>header button{margin-left:auto;border:0;background:transparent;color:#aeb2c1;cursor:pointer}
+.build-target-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:14px 0}
+.build-target-grid label{display:flex;flex-direction:column;gap:7px;color:#aeb3c2;font-size:11px}
+.build-target-grid select{background:#10121a;color:#e5e7ef;border:1px solid #393d4c;border-radius:6px;padding:10px}
+.build-target-summary{display:grid;grid-template-columns:55px 1fr;gap:7px 10px;align-content:center;background:#20222d;border:1px solid #343744;border-radius:8px;padding:11px}
+.build-target-summary span,.build-toolchain>b{font-size:10px;letter-spacing:.8px;color:#858a9c}
+.build-target-summary b{font-size:12px}
+.build-toolchain{border:1px solid #353948;border-radius:8px;padding:12px;margin:14px 0}
+.build-toolchain>b{display:block;margin-bottom:10px}
+.build-tool-grid{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+.build-tool-grid>span{display:flex;justify-content:space-between;gap:8px;padding:7px 8px;background:#151821;border-radius:5px;color:#b9bdca;font-size:11px}
+.build-explanation{display:block;margin-top:10px;color:#9298a8;font-size:11px;line-height:1.55}
+.build-actions{display:flex;justify-content:flex-end;gap:9px;margin:15px 0}
+.build-actions button{border:1px solid #414555;background:#252835;color:#e0e2ec;border-radius:6px;padding:9px 12px;cursor:pointer}
+.build-actions button.primary{background:#7158e8;border-color:#8069f0;color:white}
+.build-actions button:disabled{opacity:.45;cursor:not-allowed}
+.build-artifact{font-size:11px;color:#c4c7d4;margin:8px 0}
+.build-artifact code{color:#b9b0f0}
+.build-log{margin-top:10px;color:#bfc2ce;font-size:11px}
+.build-log pre{max-height:160px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;background:#101219;padding:9px;border-radius:6px;color:#aeb6c5}
+@media(max-width:620px){.build-target-grid{grid-template-columns:1fr}.build-actions{flex-direction:column}.build-tool-grid{grid-template-columns:1fr}}

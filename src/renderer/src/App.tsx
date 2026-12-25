@@ -11,6 +11,8 @@ import { ZPreview } from "./ZPreview";
 
 declare global {
   interface Window { zStudio?: {
+    buildEnvironment: () => Promise<BuildEnvironment>;
+    buildPlatform: (target:BuildTarget,mode:"source"|"build",assets:WebAssetBinding[]) => Promise<BuildResult>;
     newFile: () => Promise<boolean>;
     openFile: () => Promise<{name:string;content:string}|null>;
     openProject: () => Promise<{entry:string;files:Array<{name:string;content:string}>;diagnostics:Array<{code:string;severity:"error"|"warning";message:string;start:{file:string;line:number;column:number;offset:number};end:{file:string;line:number;column:number;offset:number}}>;ok:boolean}|null>;
@@ -61,6 +63,9 @@ type WebAssetBinding={page:string;elementId:string;sourcePath:string;outputPath:
 type WebExportReport={ok:boolean;entry:string;diagnostics:string[];files:string[];assetCount:number};
 type WebDiscoveredAsset={sourcePath:string;fileName:string;kind:"image"|"video"|"audio";size:number};
 type WebLivePreviewResult={opened:boolean;entry:string;diagnostics:string[]};
+type BuildTarget="web"|"android"|"windows"|"linux"|"macos";
+type BuildEnvironment={platform:string;arch:string;node:boolean;npm:boolean;java:boolean;androidSdk:boolean;androidPlatform35:boolean;androidBuildTools35:boolean;androidReady:boolean;hostDesktopTarget:"windows"|"linux"|"macos"|null;desktopReady:boolean};
+type BuildResult={ok:boolean;target:string;built?:boolean;sourceProject?:boolean;canceled?:boolean;fileName?:string;diagnostics:string[];log?:string;environment?:unknown};
 export default function App() {
   const [tab,setTab]=useState<FileTab>({name:"main.z",content:starter});
   const [dirty,setDirty]=useState(false);
@@ -68,6 +73,11 @@ export default function App() {
   const [projectDiagnostics,setProjectDiagnostics]=useState<Array<{code:string;severity:"error"|"warning";message:string;start:{file:string;line:number;column:number;offset:number};end:{file:string;line:number;column:number;offset:number}}>>([]);
   const [projectOpen,setProjectOpen]=useState(false);
   const [webExportOpen,setWebExportOpen]=useState(false);
+  const [buildOpen,setBuildOpen]=useState(false);
+  const [buildTarget,setBuildTarget]=useState<BuildTarget>("windows");
+  const [buildEnvironment,setBuildEnvironment]=useState<BuildEnvironment|null>(null);
+  const [buildBusy,setBuildBusy]=useState(false);
+  const [buildResult,setBuildResult]=useState<BuildResult|null>(null);
   const [webExportBusy,setWebExportBusy]=useState(false);
   const [webExportReport,setWebExportReport]=useState<WebExportReport|null>(null);
   const [webAssetBindings,setWebAssetBindings]=useState<WebAssetBinding[]>([]);
@@ -271,6 +281,44 @@ export default function App() {
     }catch(error){setStatus("Live HTML preview failed: "+(error instanceof Error?error.message:"Unknown error"));}
     finally{setWebExportBusy(false);}
   }
+  async function runProjectApp(){
+    if(!projectOpen)return setStatus("Open a Z project before running the app.");
+    if(dirty)return setStatus("Save the current page before running the app.");
+    if(!window.zStudio)return setStatus("The desktop runtime bridge is unavailable.");
+    setWebExportBusy(true);
+    try{
+      const report=await window.zStudio.webExportPreview(webAssetBindings);
+      setWebExportReport(report);
+      if(!report.ok)return setStatus("Run blocked · "+report.diagnostics.length+" compiler/export diagnostic(s).");
+      const opened=await window.zStudio.webExportLivePreview(webAssetBindings);
+      setStatus(opened.opened?"App is running in the Z Studio preview window · "+opened.entry+".html":"Run blocked · "+opened.diagnostics.join(" · "));
+    }catch(error){setStatus("Run failed: "+(error instanceof Error?error.message:"Unknown error"));}
+    finally{setWebExportBusy(false);}
+  }
+  async function openBuildCenter(){
+    if(!projectOpen)return setStatus("Open a Z project before building an app.");
+    setBuildOpen(true);setBuildResult(null);setBuildEnvironment(null);
+    try{const env=await window.zStudio?.buildEnvironment();if(env)setBuildEnvironment(env);}
+    catch(error){setBuildResult({ok:false,target:buildTarget,diagnostics:[error instanceof Error?error.message:"Could not detect build tools."]});}
+  }
+  const buildIsAvailable=buildTarget==="web"||
+    (buildTarget==="android"?!!buildEnvironment?.androidReady:!!buildEnvironment?.desktopReady&&buildEnvironment?.hostDesktopTarget===buildTarget);
+  const buildArtifactLabel=buildTarget==="web"?"Web ZIP":buildTarget==="android"?"Android APK":buildTarget==="windows"?"Windows EXE":buildTarget==="linux"?"Linux AppImage":"macOS DMG";
+  async function executeBuild(mode:"source"|"build"){
+    if(dirty)return setStatus("Save the current page before building the app.");
+    if(!window.zStudio)return setStatus("The build host bridge is unavailable.");
+    setBuildBusy(true);setBuildResult(null);
+    try{
+      const result=await window.zStudio.buildPlatform(buildTarget,mode,webAssetBindings);
+      setBuildResult(result);
+      if(result.ok)setStatus(result.sourceProject?"Build project ZIP saved · "+result.fileName:result.built?"Native app package saved · "+result.fileName:"App package exported · "+(result.fileName||""));
+      else if(result.canceled)setStatus("Build output selection canceled.");
+      else setStatus("Build blocked · "+result.diagnostics.join(" · "));
+    }catch(error){
+      const message=error instanceof Error?error.message:"Unknown build error";
+      setBuildResult({ok:false,target:buildTarget,diagnostics:[message]});setStatus("Build failed: "+message);
+    }finally{setBuildBusy(false);}
+  }
   async function previewWebExport(){
     if(dirty)return setStatus("Save current changes before previewing the web export.");
     setWebExportBusy(true);
@@ -389,7 +437,7 @@ export default function App() {
   }
   return <div className="app-shell">
     <header className="topbar"><div className="brand"><div className="brand-mark">Z</div><div><b>Z Studio</b><small>LANGUAGE WORKSPACE</small></div></div>
-      <div className="top-actions"><button onClick={newFile}><Plus size={15}/> New</button><button onClick={openFile}><FolderOpen size={15}/> Open</button><button onClick={openProject}><FolderOpen size={15}/> Open Project</button><button onClick={openWebExport} disabled={!projectOpen}><Globe size={15}/> Web Export</button><button className="primary" onClick={saveFile}><Save size={15}/> Save</button><button onClick={openSecrets} disabled={!projectOpen}><KeyRound size={15}/> Secrets</button><button onClick={openAuth} disabled={!projectOpen}><UserRound size={15}/> Supabase Auth</button><span className="version">PREVIEW 0.1.0</span></div>
+      <div className="top-actions"><button onClick={newFile}><Plus size={15}/> New</button><button onClick={openFile}><FolderOpen size={15}/> Open</button><button onClick={openProject}><FolderOpen size={15}/> Open Project</button><button onClick={runProjectApp} disabled={!projectOpen||webExportBusy}><Eye size={15}/> Run App</button><button onClick={openBuildCenter} disabled={!projectOpen}><Package size={15}/> Build App</button><button onClick={openWebExport} disabled={!projectOpen}><Globe size={15}/> Web Export</button><button className="primary" onClick={saveFile}><Save size={15}/> Save</button><button onClick={openSecrets} disabled={!projectOpen}><KeyRound size={15}/> Secrets</button><button onClick={openAuth} disabled={!projectOpen}><UserRound size={15}/> Supabase Auth</button><span className="version">PREVIEW 0.1.0</span></div>
     </header>
     <div className="menubar"><span>File</span><span>Edit</span><span>Selection</span><span>View</span><span>Run</span><span>Help</span><div className="spacer"/><span className="workspace-label">Z LANGUAGE PROJECT <ChevronDown size={13}/></span></div>
     <main className="workbench">
@@ -407,6 +455,41 @@ export default function App() {
     </main>
     <footer className="statusbar"><span><Braces size={13}/> Z</span><span>{lines} lines</span><span>{tab.content.length} characters</span><div className="spacer"/><span>{status}</span><span>Windows · Desktop</span></footer>
 
+    {buildOpen&&<div className="secrets-overlay"><section className="secrets-dialog build-dialog" role="dialog" aria-modal="true" aria-labelledby="build-title">
+      <header><Package size={17}/><b id="build-title">Z APP BUILD CENTER</b><button type="button" onClick={()=>setBuildOpen(false)} aria-label="Close Build Center"><X size={16}/></button></header>
+      <p className="web-export-intro">Build the saved Z project for a target platform. Run App uses the sandboxed preview; native builds require the matching local toolchain.</p>
+      <div className="build-target-grid">
+        <label>Target platform<select value={buildTarget} onChange={e=>{setBuildTarget(e.target.value as BuildTarget);setBuildResult(null);}}>
+          <option value="windows">Windows · EXE</option><option value="android">Android · APK</option><option value="web">Web · ZIP</option><option value="linux">Linux · AppImage</option><option value="macos">macOS · DMG</option>
+        </select></label>
+        <div className="build-target-summary"><span>OUTPUT</span><b>{buildArtifactLabel}</b><span>HOST</span><b>{buildEnvironment?.platform??"Detecting…"} · {buildEnvironment?.arch??""}</b></div>
+      </div>
+      <div className="build-toolchain">
+        <b>LOCAL BUILD TOOLCHAIN</b>
+        {buildEnvironment ? <>
+          <div className="build-tool-grid">
+            <span>Node.js <b className={buildEnvironment.node?"web-ok":"web-failed"}>{buildEnvironment.node?"Available":"Missing"}</b></span>
+            <span>npm <b className={buildEnvironment.npm?"web-ok":"web-failed"}>{buildEnvironment.npm?"Available":"Missing"}</b></span>
+            <span>Java <b className={buildEnvironment.java?"web-ok":"web-failed"}>{buildEnvironment.java?"Available":"Missing"}</b></span>
+            <span>Android SDK <b className={buildEnvironment.androidSdk?"web-ok":"web-failed"}>{buildEnvironment.androidSdk?"Found":"Missing"}</b></span>
+            <span>Android Platform 35 <b className={buildEnvironment.androidPlatform35?"web-ok":"web-failed"}>{buildEnvironment.androidPlatform35?"Found":"Missing"}</b></span>
+            <span>Android Build Tools 35 <b className={buildEnvironment.androidBuildTools35?"web-ok":"web-failed"}>{buildEnvironment.androidBuildTools35?"Found":"Missing"}</b></span>
+          </div>
+          <small className="build-explanation">{buildTarget==="web"?"Web ZIP can be exported from any supported host.":buildTarget==="android"?(buildEnvironment.androidReady?"Android APK build is available on this computer.":"Install JDK 17, Android SDK Platform 35 and Build Tools 35.x. You can still export a native project ZIP."):(buildEnvironment.hostDesktopTarget===buildTarget&&buildEnvironment.desktopReady?"This computer can build the selected native desktop package.":"Native EXE/AppImage/DMG output requires Node.js/npm and a matching Windows/Linux/macOS host. You can export its project ZIP here.")}</small>
+        </> : <small className="build-explanation">Checking host tools…</small>}
+      </div>
+      <div className="build-actions">
+        <button type="button" className="primary" onClick={()=>executeBuild("build")} disabled={buildBusy||dirty||!buildEnvironment||!buildIsAvailable}>{buildBusy?"Building…":"Build "+buildArtifactLabel}</button>
+        <button type="button" onClick={()=>executeBuild("source")} disabled={buildBusy||dirty}>{buildBusy?"Working…":"Export build project ZIP"}</button>
+      </div>
+      {dirty&&<p className="web-warning">Save the active editor file before starting a build.</p>}
+      {buildResult&&<div className="web-report"><div className="web-report-heading"><b>BUILD REPORT</b><span className={buildResult.ok?"web-ok":buildResult.canceled?"":"web-failed"}>{buildResult.ok?"SUCCESS":buildResult.canceled?"CANCELED":"BLOCKED"}</span></div>
+        {buildResult.fileName&&<div className="build-artifact">Output: <code>{buildResult.fileName}</code></div>}
+        {buildResult.diagnostics.map((message,index)=><div className="web-diagnostic" key={index}><span>BUILD</span>{message}</div>)}
+        {buildResult.log&&<details className="build-log"><summary>Build log</summary><pre>{buildResult.log}</pre></details>}
+      </div>}
+      <small className="web-export-footnote">Android generates native Kotlin Views for basic containers, text, buttons and inputs. Images use placeholders; video/audio and unimplemented native capabilities are reported. APK is a debug build, not a signed Play Store release. macOS DMG is unsigned unless configured on macOS.</small>
+    </section></div>}
     {webExportOpen&&<div className="secrets-overlay"><section className="secrets-dialog web-export-dialog" role="dialog" aria-modal="true" aria-labelledby="web-export-title">
       <header><Globe size={17}/><b id="web-export-title">WEB EXPORT</b><button type="button" onClick={()=>setWebExportOpen(false)} aria-label="Close Web Export"><X size={16}/></button></header>
       <p className="web-export-intro">Compile the currently open project, bind local assets to Z elements, inspect diagnostics, then create a ZIP for browser hosting.</p>

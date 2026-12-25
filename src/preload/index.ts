@@ -8,6 +8,8 @@ contextBridge.exposeInMainWorld("zStudio", Object.freeze({
   openFile: (): Promise<OpenedZFile | null> => ipcRenderer.invoke("z:open"),
   openProject: (): Promise<OpenedProject | null> => ipcRenderer.invoke("z:open-project"),
   saveProjectFile: (name: string, content: string): Promise<SavedZFile | null> => ipcRenderer.invoke("z:save-project-file", { name, content }),
+  buildEnvironment: () => ipcRenderer.invoke("z:build-environment") as Promise<{platform:string;arch:string;node:boolean;npm:boolean;java:boolean;androidSdk:boolean;androidPlatform35:boolean;androidBuildTools35:boolean;androidReady:boolean;hostDesktopTarget:"windows"|"linux"|"macos"|null;desktopReady:boolean}>,
+  buildPlatform: (target:"web"|"android"|"windows"|"linux"|"macos",mode:"source"|"build",assets:Array<{page:string;elementId:string;sourcePath:string;outputPath:string}>) => ipcRenderer.invoke("z:build-platform",{target,mode,assets}) as Promise<{ok:boolean;target:string;built?:boolean;sourceProject?:boolean;canceled?:boolean;fileName?:string;diagnostics:string[];log?:string;environment?:unknown}>,
   webExportPreview: (assets: Array<{page:string;elementId:string;sourcePath:string;outputPath:string}>) => ipcRenderer.invoke("z:web-export-preview", { assets }),
   webExportPickAssets: (): Promise<{canceled:boolean;imported:Array<{name:string;sourcePath:string;size:number}>;diagnostics:string[]}> => ipcRenderer.invoke("z:web-export-pick-assets"),
   webExportDiscoverAssets: (): Promise<Array<{sourcePath:string;fileName:string;kind:"image"|"video"|"audio";size:number}>> => ipcRenderer.invoke("z:web-export-discover-assets"),
