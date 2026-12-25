@@ -6,7 +6,7 @@
 
 `source.z` → line lexer → structural AST parser → semantic analysis → confined project resolver → future approved behavior-lowering stage → typed behavior runtime.
 
-The editor currently runs the lexer, parser and semantic analyzer on the active file and displays source-located diagnostics. The project resolver is exported separately from `src/compiler/node.ts` so Node filesystem APIs cannot leak into the browser renderer bundle. It is covered by tests but is not yet exposed as a multi-tab project explorer UI.
+The editor runs the lexer, parser and semantic analyzer on the active file and displays source-located diagnostics. The project resolver is exported separately from `src/compiler/node.ts` so Node filesystem APIs cannot leak into the browser renderer bundle. The Electron main process now opens a selected project directory, resolves `index.z` and reachable pages, and passes only source text plus diagnostics to the renderer. The Explorer lists the resolved pages, switches the active editor document, and saves only pages registered in the active project session. Filesystem paths remain in the main process.
 
 ## Semantic analysis
 
