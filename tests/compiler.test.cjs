@@ -537,8 +537,8 @@ test("project resolver includes pages referenced by lowered action navigation st
     await fs.writeFile(path.join(root, "index.z"), [
       "task: #goTask action:#goAction.",
       "action: #goAction navigate #home."
-    ].join("\\n"), "utf8");
-    await fs.writeFile(path.join(root, "home.z"), "div...\\ndiv...", "utf8");
+    ].join(String.fromCharCode(10)), "utf8");
+    await fs.writeFile(path.join(root, "home.z"), "div..." + String.fromCharCode(10) + "div...", "utf8");
     const project = await loadZProject(root);
     assert.equal(project.ok, true);
     assert.equal(project.files.has("home"), true);
