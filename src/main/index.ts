@@ -30,6 +30,10 @@ function senderWindow(event: Electron.IpcMainInvokeEvent): BrowserWindow {
 }
 function assertZFile(path: string): void {
   if (extname(path).toLowerCase() !== ".z") throw new Error("Only .z source files are allowed.");
+  const name = basename(path).toLowerCase();
+  if (name === "secrets.z" || (name.startsWith("secrets.") && name.endsWith(".z"))) {
+    throw new Error("Environment secret files cannot be opened or edited in the source editor.");
+  }
 }
 function assertSourceContent(content: unknown): asserts content is string {
   if (typeof content !== "string") throw new Error("Invalid source content.");
@@ -95,7 +99,7 @@ ipcMain.handle("z:open", async event => {
     const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0);
     if (bytesRead > MAX_SOURCE_BYTES) throw new Error("Z source exceeds the 2 MiB safety limit.");
     openDocuments.set(event.sender.id, path);
-    return { path, name: basename(path), content: buffer.subarray(0, bytesRead).toString("utf8") };
+    return { name: basename(path), content: buffer.subarray(0, bytesRead).toString("utf8") };
   } finally { await handle.close(); }
 });
 ipcMain.handle("z:save", async (event, payload: unknown) => {
@@ -122,5 +126,5 @@ ipcMain.handle("z:save", async (event, payload: unknown) => {
     throw error;
   }
   openDocuments.set(event.sender.id, path);
-  return { path, name: basename(path) };
+  return { name: basename(path) };
 });
