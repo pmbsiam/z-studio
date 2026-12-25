@@ -97,15 +97,15 @@ object ZIntegrationStore {
             val a=b[0].toInt() and 255
             val second=b[1].toInt() and 255
             val third=b[2].toInt() and 255
+            val fourth=b[3].toInt() and 255
             return when {
                 a==0 || a==10 || a==127 || a>=224 -> false
                 a==100 && second in 64..127 -> false
                 a==169 && second==254 -> false
                 a==172 && second in 16..31 -> false
                 a==192 && second==168 -> false
-                a==192 && second==0 -> false
-                a==192 && second==0 && third==2 -> false
-                a==198 && (second==18 || second==19 || second==51) -> false
+                a==192 && second==0 && (third==0 || third==2 || (third==88 && fourth==99)) -> false
+                a==198 && (second==18 || second==19 || (second==51 && third==100)) -> false
                 a==203 && second==0 && third==113 -> false
                 else -> true
             }
@@ -137,16 +137,20 @@ object ZIntegrationStore {
         val profile=apiProfiles(context).firstOrNull { it.name==profileName } ?: error("API profile not found.")
         val base=URL(profile.baseUrl)
         requirePublicHttpsHost(base.host)
-        require(method in setOf("GET","POST","PUT","PATCH","DELETE")) { "Unsupported API HTTP method." }
+        require(method in setOf("GET","POST","PUT","DELETE")) { "Unsupported API HTTP method." }
         require(path.length<=1024 && path.matches(Regex("[A-Za-z0-9_./?=&%-]*")) &&
             !path.contains("..") && !path.startsWith("//") && !path.startsWith("http",true)) {
             "Unsafe API relative path."
         }
         if(body!=null) {
-            require(method in setOf("POST","PUT","PATCH") && body.toByteArray(Charsets.UTF_8).size<=64*1024) {
+            require(method in setOf("POST","PUT") && body.toByteArray(Charsets.UTF_8).size<=16*1024) {
                 "JSON request body is allowed only for POST, PUT or PATCH and is limited to 64 KiB."
             }
-            val parsed=runCatching { org.json.JSONTokener(body).nextValue() }.getOrNull()
+            val parsed=runCatching {
+                val tokener=org.json.JSONTokener(body)
+                val value=tokener.nextValue()
+                if(tokener.nextClean()!=0.toChar()) null else value
+            }.getOrNull()
             require(parsed is JSONObject || parsed is JSONArray) { "API request body must be a valid JSON object or array." }
         }
         val target=URL(base,path.removePrefix("/"))
@@ -202,7 +206,7 @@ object ZIntegrationStore {
         val method=input.optString("method","GET").uppercase()
         val bodyValue=input.opt("body")
         val body=if(bodyValue==null||bodyValue==JSONObject.NULL)null else bodyValue.toString()
-        return openHttps(context,profile,path,128*1024,method,body)
+        return openHttps(context,profile,path,4096,method,body)
     }
 
     private fun pluginArray(context:Context):JSONArray=runCatching { JSONArray(prefs(context).getString("plugins","[]")) }.getOrDefault(JSONArray())
