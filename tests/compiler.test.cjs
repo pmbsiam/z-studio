@@ -529,3 +529,20 @@ test("behavior lowering rejects arbitrary API capability input that is not JSON"
   assert.equal(lowered.ok, false);
   assert.ok(lowered.diagnostics.some(item => item.code === "Z5006"));
 });
+
+
+test("project resolver includes pages referenced by lowered action navigation steps", async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "z-project-action-nav-"));
+  try {
+    await fs.writeFile(path.join(root, "index.z"), [
+      "task: #goTask action:#goAction.",
+      "action: #goAction navigate #home."
+    ].join("\\n"), "utf8");
+    await fs.writeFile(path.join(root, "home.z"), "div...\\ndiv...", "utf8");
+    const project = await loadZProject(root);
+    assert.equal(project.ok, true);
+    assert.equal(project.files.has("home"), true);
+  } finally {
+    await fs.rm(root, { recursive: true, force: true });
+  }
+});
