@@ -151,10 +151,10 @@ Rules:
 - `activity` supports only `on click` and `on pointer touch`; it must invoke the task assigned to that same element by `work`.
 - `act changer` must be inside an element with an ID and a valid `work` binding. It runs only after that task completes successfully.
 - Navigation targets are static project page identifiers and are resolved by the secure project resolver. `secrets.z` is prohibited.
-- The runtime executes typed steps only. `call capability` requires an explicitly registered trusted host adapter; no network/database/device adapter is fabricated.
+- The runtime executes typed steps only. `call capability` requires an explicitly registered trusted host adapter. The desktop host currently registers only `clipboardWriteText`, which accepts `{ "text": "..." }` (maximum 100 KiB) and writes through Electron clipboard after the user-triggered behavior event. No network/database/device adapter is fabricated.
 - No conditional statements, loops, arbitrary expressions, JavaScript, HTML execution, or dynamic code loading are defined by this behavior grammar.
 
-Compiler lowering emits `ZBehaviorProgram` IR and rejects unresolved names, duplicate bindings, unsupported triggers, malformed steps, or unbound transitions. The preview dispatches click and touch events to this runtime.
+Compiler lowering emits `ZBehaviorProgram` IR and rejects unresolved names, duplicate bindings, unsupported triggers, malformed steps, or unbound transitions. The preview dispatches click and touch events to this runtime. Explorer supports creating, renaming and deleting non-entry `.z` pages within the selected project root; `index.z` and `secrets.z` are reserved from those actions.
 
 ## 9. Explicitly not defined by this grammar
 
