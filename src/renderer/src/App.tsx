@@ -81,7 +81,7 @@ export default function App() {
     const monaco = monacoRef.current;
     const model = editor?.getModel();
     if (!editor || !model || !monaco) return;
-    monaco.editor.setModelMarkers(model, "z-compiler", compilation.diagnostics.map(item => ({
+    monaco.editor.setModelMarkers(model, "z-compiler", [...compilation.diagnostics, ...lowering.diagnostics].map(item => ({
       startLineNumber: item.start.line,
       startColumn: item.start.column,
       endLineNumber: item.end.line,
@@ -91,7 +91,7 @@ export default function App() {
       source: "Z compiler",
       code: item.code
     })));
-  }, [compilation]);
+  }, [compilation, lowering]);
   async function openFile(){
     try { const f=await window.zStudio?.openFile(); if(f){setTab(f);setProjectFiles({});setProjectDiagnostics([]);setProjectOpen(false);setDirty(false);setStatus("Opened "+f.name);} }
     catch (error) { setStatus("Open failed: "+(error instanceof Error ? error.message : "Unknown error")); }
