@@ -1,0 +1,75 @@
+name: Linux and macOS desktop packages
+on:
+  push:
+    branches: [main]
+    paths:
+      - "src/**"
+      - "resources/**"
+      - "package.json"
+      - "package-lock.json"
+      - "electron.vite.config.*"
+      - "tsconfig*.json"
+      - ".github/workflows/desktop-platforms.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "src/**"
+      - "resources/**"
+      - "package.json"
+      - "package-lock.json"
+      - "electron.vite.config.*"
+      - "tsconfig*.json"
+      - ".github/workflows/desktop-platforms.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: z-studio-desktop-platforms-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target: Linux
+            script: dist:linux
+          - os: macos-latest
+            target: macOS
+            script: dist:mac
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+      - name: Dependency security audit
+        run: npm audit --audit-level=moderate
+      - name: Type-check
+        run: npm run typecheck
+      - name: Test compiler and browser export
+        run: |
+          npx playwright install chromium
+          npm test
+      - name: Build native desktop packages
+        if: github.event_name != 'pull_request'
+        run: npm run ${{ matrix.script }}
+      - name: Build app without packaging (pull requests)
+        if: github.event_name == 'pull_request'
+        run: npm run build
+      - name: Scan packaged artifacts
+        if: github.event_name != 'pull_request'
+        run: npm run security:scan
+      - name: Upload desktop packages
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Z-Studio-${{ matrix.target }}
+          path: release/*
+          if-no-files-found: error
+          retention-days: 14
