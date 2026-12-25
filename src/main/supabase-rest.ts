@@ -148,11 +148,9 @@ export async function executeSupabaseQuery(
 
   const method = input.operation === "select" ? "GET" :
     input.operation === "insert" ? "POST" : input.operation === "update" ? "PATCH" : "DELETE";
-  const headers: Record<string, string> = {
-    apikey: apiKey,
-    Authorization: "Bearer " + (accessToken || apiKey),
-    Accept: "application/json"
-  };
+  const headers: Record<string, string> = { apikey: apiKey, Accept: "application/json" };
+  if (accessToken) headers.Authorization = "Bearer " + accessToken;
+  else if (!apiKey.startsWith("sb_publishable_")) headers.Authorization = "Bearer " + apiKey;
   if (input.operation === "insert" || input.operation === "update") {
     headers["Content-Type"] = "application/json";
     headers.Prefer = "return=representation";
