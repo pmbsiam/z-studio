@@ -5,6 +5,7 @@ const { analyzeZDocument } = require("../.test-dist/semantic.js");
 const { loadZProject } = require("../.test-dist/project-resolver.js");
 const { createZBehaviorRuntime, ZBehaviorConfigurationError } = require("../.test-dist/behavior-runtime.js");
 const { lowerZBehavior } = require("../.test-dist/behavior-lowering.js");
+const { executeSupabaseQuery, validateSupabaseProjectUrl } = require("../.test-dist/main/supabase-rest.js");
 const fs = require("node:fs/promises");
 const os = require("node:os");
 const path = require("node:path");
@@ -545,4 +546,63 @@ test("project resolver includes pages referenced by lowered action navigation st
   } finally {
     await fs.rm(root, { recursive: true, force: true });
   }
+});
+
+
+test("Supabase adapter accepts only HTTPS Supabase project origins", () => {
+  assert.equal(validateSupabaseProjectUrl("https://example.supabase.co").hostname, "example.supabase.co");
+  for (const url of [
+    "http://example.supabase.co",
+    "https://example.supabase.co.evil.test",
+    "https://127.0.0.1",
+    "https://user:pass@example.supabase.co",
+    "https://example.supabase.co/private"
+  ]) assert.throws(() => validateSupabaseProjectUrl(url));
+});
+
+test("Supabase adapter performs a bounded filtered select with publishable credentials", async () => {
+  let captured;
+  const result = await executeSupabaseQuery({
+    SUPABASE_URL: "https://example.supabase.co",
+    SUPABASE_PUBLISHABLE_KEY: "sb_publishable_test"
+  }, {
+    operation: "select", table: "profiles", columns: ["id", "display_name"],
+    filters: { active: true, display_name: "Siam" }, limit: 10
+  }, new AbortController().signal, async (url, init) => {
+    captured = { url: String(url), init };
+    return new Response(JSON.stringify([{ id: 1, display_name: "Siam" }]), { status: 200 });
+  });
+  assert.deepEqual(result, [{ id: 1, display_name: "Siam" }]);
+  assert.equal(captured.init.method, "GET");
+  assert.equal(captured.init.redirect, "error");
+  assert.equal(captured.init.headers.apikey, "sb_publishable_test");
+  assert.equal(new URL(captured.url).searchParams.get("active"), "eq.true");
+  assert.equal(new URL(captured.url).searchParams.get("display_name"), 'eq."Siam"');
+});
+
+test("Supabase adapter refuses privileged service-role credentials", async () => {
+  const payload = Buffer.from(JSON.stringify({ role: "service_role" })).toString("base64url");
+  const serviceRole = "eyJhbGciOiJub25lIn0." + payload + ".signature";
+  await assert.rejects(() => executeSupabaseQuery({
+    SUPABASE_URL: "https://example.supabase.co",
+    SUPABASE_ANON_KEY: serviceRole
+  }, { operation: "select", table: "profiles" }, new AbortController().signal, async () => {
+    throw new Error("must not make request");
+  }), /service_role/);
+});
+
+test("Supabase adapter requires explicit filters for destructive mutations", async () => {
+  await assert.rejects(() => executeSupabaseQuery({
+    SUPABASE_URL: "https://example.supabase.co",
+    SUPABASE_PUBLISHABLE_KEY: "sb_publishable_test"
+  }, { operation: "delete", table: "profiles" }, new AbortController().signal), /at least one explicit filter/);
+});
+
+test("Supabase adapter rejects redirects and non-success HTTP responses", async () => {
+  await assert.rejects(() => executeSupabaseQuery({
+    SUPABASE_URL: "https://example.supabase.co",
+    SUPABASE_PUBLISHABLE_KEY: "sb_publishable_test"
+  }, { operation: "select", table: "profiles" }, new AbortController().signal, async () =>
+    new Response("forbidden", { status: 403 })
+  ), /HTTP 403/);
 });
