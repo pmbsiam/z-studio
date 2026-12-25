@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import Editor, { type OnMount } from "@monaco-editor/react";
 import type * as Monaco from "monaco-editor";
-import { Activity, Braces, ChevronDown, Code2, FileCode2, FilePlus, FolderOpen, Pencil, Plus, Save, Search, Settings2, Smartphone, Terminal, Trash2, KeyRound, UserRound, LogOut, Globe, Package, X, Link2 } from "lucide-react";
+import { Activity, Braces, ChevronDown, Code2, FileCode2, FilePlus, FolderOpen, Pencil, Plus, Save, Search, Settings2, Smartphone, Terminal, Trash2, KeyRound, UserRound, LogOut, Globe, Package, X, Link2, FileUp, FileSearch, Eye, Sparkles } from "lucide-react";
 import { registerZLanguage } from "./zLanguage";
 import { parseZSource } from "../../compiler/parser";
 import { analyzeZDocument } from "../../compiler/semantic";
@@ -17,6 +17,9 @@ declare global {
     saveProjectFile: (name:string,content:string) => Promise<{name:string}|null>;
     webExportPreview: (assets:WebAssetBinding[]) => Promise<WebExportReport>;
     webExportZip: (assets:WebAssetBinding[]) => Promise<{saved:boolean;canceled:boolean;ok:boolean;path?:string;entries?:number;diagnostics:string[]}>;
+    webExportPickAssets: () => Promise<{canceled:boolean;imported:Array<{name:string;sourcePath:string;size:number}>;diagnostics:string[]}>;
+    webExportDiscoverAssets: () => Promise<WebDiscoveredAsset[]>;
+    webExportLivePreview: (assets:WebAssetBinding[]) => Promise<WebLivePreviewResult>;
     createProjectFile: (name:string) => Promise<{name:string;content:string}>;
     renameProjectFile: (from:string,to:string) => Promise<{from:string;name:string}>;
     deleteProjectFile: (name:string) => Promise<{name:string}>;
@@ -56,6 +59,8 @@ div...
 type FileTab = {name:string;path?:string;content:string};
 type WebAssetBinding={page:string;elementId:string;sourcePath:string;outputPath:string};
 type WebExportReport={ok:boolean;entry:string;diagnostics:string[];files:string[];assetCount:number};
+type WebDiscoveredAsset={sourcePath:string;fileName:string;kind:"image"|"video"|"audio";size:number};
+type WebLivePreviewResult={opened:boolean;entry:string;diagnostics:string[]};
 export default function App() {
   const [tab,setTab]=useState<FileTab>({name:"main.z",content:starter});
   const [dirty,setDirty]=useState(false);
@@ -66,6 +71,8 @@ export default function App() {
   const [webExportBusy,setWebExportBusy]=useState(false);
   const [webExportReport,setWebExportReport]=useState<WebExportReport|null>(null);
   const [webAssetBindings,setWebAssetBindings]=useState<WebAssetBinding[]>([]);
+  const [discoveredWebAssets,setDiscoveredWebAssets]=useState<WebDiscoveredAsset[]>([]);
+  const [selectedDiscoveredAsset,setSelectedDiscoveredAsset]=useState("");
   const [assetPage,setAssetPage]=useState("index");
   const [assetElement,setAssetElement]=useState("");
   const [assetSource,setAssetSource]=useState("");
@@ -191,7 +198,7 @@ export default function App() {
   function openWebExport(){
     if(!projectOpen)return setStatus("Open a project before using Web Export.");
     if(dirty)return setStatus("Save the current page before generating a web export preview.");
-    setWebExportOpen(true);setWebExportReport(null);
+    setWebExportOpen(true);setWebExportReport(null);setDiscoveredWebAssets([]);setSelectedDiscoveredAsset("");
     setAssetPage(Object.keys(projectFiles).includes("index")?"index":Object.keys(projectFiles)[0]??"index");
     setAssetElement("");setAssetSource("");
   }
@@ -203,6 +210,66 @@ export default function App() {
     if(webAssetBindings.some(x=>x.page===binding.page&&x.elementId===binding.elementId))return setStatus("This element already has an asset binding.");
     if(webAssetBindings.some(x=>x.outputPath===binding.outputPath))return setStatus("That output path is already used.");
     setWebAssetBindings(items=>[...items,binding]);setAssetSource("");setWebExportReport(null);
+  }
+  async function scanWebAssets(){
+    if(!window.zStudio)return setStatus("Asset discovery is unavailable in this desktop session.");
+    try{
+      const assets=await window.zStudio.webExportDiscoverAssets();
+      setDiscoveredWebAssets(assets);
+      setSelectedDiscoveredAsset(current=>assets.some(x=>x.sourcePath===current)?current:(assets[0]?.sourcePath??""));
+      setStatus("Asset scan complete · "+assets.length+" supported media file(s) found.");
+    }catch(error){setStatus("Asset discovery failed: "+(error instanceof Error?error.message:"Unknown error"));}
+  }
+  async function importWebAssets(){
+    if(!window.zStudio)return setStatus("Native media picker is unavailable in this desktop session.");
+    try{
+      const result=await window.zStudio.webExportPickAssets();
+      if(result.canceled)return setStatus("Media import canceled.");
+      if(result.imported.length){
+        setAssetSource(result.imported[0].sourcePath);
+        await scanWebAssets();
+      }
+      setStatus("Media import complete · "+result.imported.length+" file(s) copied into project/assets"+(result.diagnostics.length?" · "+result.diagnostics.length+" skipped":"")+".");
+    }catch(error){setStatus("Media import failed: "+(error instanceof Error?error.message:"Unknown error"));}
+  }
+  function useDiscoveredAsset(){
+    const selected=discoveredWebAssets.find(asset=>asset.sourcePath===selectedDiscoveredAsset);
+    if(!selected)return setStatus("Select a discovered media file first.");
+    setAssetSource(selected.sourcePath);
+    setWebExportReport(null);
+    setStatus("Selected project asset · "+selected.sourcePath);
+  }
+  function autoBindDiscoveredAssets(){
+    const candidates:Array<WebAssetBinding>=[];
+    const used=new Set(webAssetBindings.map(x=>x.page+"#"+x.elementId));
+    for(const asset of discoveredWebAssets){
+      const stem=asset.fileName.replace(/\.[^.]+$/,"");
+      const matches=Object.entries(projectElementIds).flatMap(([page,ids])=>ids.filter(id=>id===stem).map(elementId=>({page,elementId})));
+      if(matches.length!==1)continue;
+      const match=matches[0],key=match.page+"#"+match.elementId;
+      if(used.has(key))continue;
+      const extension=asset.sourcePath.match(/\.[A-Za-z0-9]{1,8}$/)?.[0]??".bin";
+      const binding={page:match.page,elementId:match.elementId,sourcePath:asset.sourcePath,outputPath:"assets/"+match.page+"-"+match.elementId+extension};
+      if(candidates.some(x=>x.outputPath===binding.outputPath)||webAssetBindings.some(x=>x.outputPath===binding.outputPath))continue;
+      candidates.push(binding);used.add(key);
+    }
+    if(!candidates.length)return setStatus("No unique exact filename-to-element ID matches were found.");
+    setWebAssetBindings(items=>[...items,...candidates]);setWebExportReport(null);
+    setStatus("Auto-bound "+candidates.length+" uniquely matched asset(s). Review the bindings before export.");
+  }
+  async function openLiveWebPreview(){
+    if(dirty)return setStatus("Save current changes before opening the live HTML preview.");
+    if(!window.zStudio)return setStatus("Live HTML preview is unavailable in this desktop session.");
+    setWebExportBusy(true);
+    try{
+      const result=await window.zStudio.webExportLivePreview(webAssetBindings);
+      if(result.opened)setStatus("Live HTML preview opened · "+result.entry+".html");
+      else{
+        setWebExportReport(current=>current?{...current,ok:false,diagnostics:result.diagnostics}:current);
+        setStatus("Live preview blocked · "+result.diagnostics.length+" diagnostic(s).");
+      }
+    }catch(error){setStatus("Live HTML preview failed: "+(error instanceof Error?error.message:"Unknown error"));}
+    finally{setWebExportBusy(false);}
   }
   async function previewWebExport(){
     if(dirty)return setStatus("Save current changes before previewing the web export.");
@@ -345,14 +412,21 @@ export default function App() {
       <p className="web-export-intro">Compile the currently open project, bind local assets to Z elements, inspect diagnostics, then create a ZIP for browser hosting.</p>
       <div className="web-project-summary"><span>PROJECT</span><b>{projectOpen?"Loaded · "+Object.keys(projectFiles).length+" page(s)":"No project"}</b><span>ENTRY</span><b>index.z</b></div>
       <div className="web-asset-section"><div className="web-section-title"><Link2 size={14}/> ASSET BINDINGS</div>
+        <div className="web-asset-tools">
+          <button type="button" onClick={importWebAssets}><FileUp size={14}/> Browse & Import Media</button>
+          <button type="button" onClick={scanWebAssets}><FileSearch size={14}/> Scan Project Assets</button>
+          <button type="button" onClick={autoBindDiscoveredAssets} disabled={!discoveredWebAssets.length}><Sparkles size={14}/> Auto-bind exact matches</button>
+        </div>
         <div className="web-asset-form"><label>Page<select value={assetPage} onChange={e=>{setAssetPage(e.target.value);setAssetElement("");setWebExportReport(null);}}>{Object.keys(projectFiles).sort().map(page=><option key={page} value={page}>{page}.z</option>)}</select></label>
           <label>Element ID<select value={assetElement} onChange={e=>setAssetElement(e.target.value)}><option value="">Select element</option>{selectedAssetIds.map(id=><option key={id} value={id}>#{id}</option>)}</select></label>
           <label className="web-source-field">Project-relative asset path<input value={assetSource} onChange={e=>setAssetSource(e.target.value)} placeholder="assets/logo.png" spellCheck={false}/></label>
+          <label className="web-source-field">Discovered media · {discoveredWebAssets.length} found<select value={selectedDiscoveredAsset} onChange={e=>setSelectedDiscoveredAsset(e.target.value)}><option value="">Choose discovered media</option>{discoveredWebAssets.map(asset=><option key={asset.sourcePath} value={asset.sourcePath}>{asset.kind.toUpperCase()} · {asset.sourcePath} · {Math.ceil(asset.size/1024)} KB</option>)}</select></label>
+          <button type="button" className="web-use-discovered" onClick={useDiscoveredAsset} disabled={!selectedDiscoveredAsset}><Link2 size={14}/> Use selected path</button>
           <button type="button" onClick={addWebAssetBinding} disabled={!assetElement||!assetSource.trim()}><Plus size={14}/> Add binding</button>
         </div>
         <div className="web-binding-list">{webAssetBindings.length?webAssetBindings.map((binding,index)=><div className="web-binding-row" key={binding.page+"#"+binding.elementId}><div><b>{binding.page}.z · #{binding.elementId}</b><small>{binding.sourcePath} → {binding.outputPath}</small></div><button type="button" onClick={()=>{setWebAssetBindings(items=>items.filter((_,i)=>i!==index));setWebExportReport(null);}} aria-label="Remove asset binding"><Trash2 size={14}/></button></div>):<small className="web-empty">No assets bound. Add a local file path relative to the selected project folder.</small>}</div>
       </div>
-      <div className="web-export-actions"><button type="button" onClick={previewWebExport} disabled={webExportBusy||dirty}><Search size={14}/>{webExportBusy?"Working…":"Validate & Preview"}</button><button type="button" className="primary" onClick={downloadWebExport} disabled={webExportBusy||dirty||!webExportReport?.ok}><Package size={14}/> Export ZIP</button></div>
+      <div className="web-export-actions"><button type="button" onClick={previewWebExport} disabled={webExportBusy||dirty}><Search size={14}/>{webExportBusy?"Working…":"Validate Export"}</button><button type="button" onClick={openLiveWebPreview} disabled={webExportBusy||dirty||!webExportReport?.ok}><Eye size={14}/> Live HTML Preview</button><button type="button" className="primary" onClick={downloadWebExport} disabled={webExportBusy||dirty||!webExportReport?.ok}><Package size={14}/> Export ZIP</button></div>
       {dirty&&<p className="web-warning">Save the active editor file before compiling the export.</p>}
       {webExportReport&&<div className="web-report"><div className="web-report-heading"><b>EXPORT DIAGNOSTICS</b><span className={webExportReport.ok?"web-ok":"web-failed"}>{webExportReport.ok?"READY":"BLOCKED"}</span></div>
         {webExportReport.diagnostics.length?webExportReport.diagnostics.map((message,index)=><div className="web-diagnostic" key={index}><span>{message.startsWith("ZWEB")?"EXPORT": "COMPILER"}</span>{message}</div>):<p className="web-empty">No blocking diagnostics. Project compilation and export checks passed.</p>}

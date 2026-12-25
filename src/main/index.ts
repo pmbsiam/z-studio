@@ -1,8 +1,8 @@
 import { app, BrowserWindow, clipboard, dialog, ipcMain, safeStorage, session, shell } from "electron";
 import { randomBytes } from "node:crypto";
-import { lstat, open, realpath, rename, rm, writeFile } from "node:fs/promises";
+import { lstat, mkdir, mkdtemp, open, realpath, rename, rm, writeFile } from "node:fs/promises";
 import { basename, dirname, extname, join, relative, resolve, sep, isAbsolute } from "node:path";
-import { createZWebZip, exportZProjectWebFromDirectory, loadZProject, type ZWebAssetBinding } from "../compiler/node";
+import { createZWebZip, discoverZProjectWebAssets, exportZProjectWebFromDirectory, loadZProject, writeZWebExport, type ZDiscoveredWebAsset, type ZWebAssetBinding } from "../compiler/node";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { executeSupabaseQuery } from "./supabase-rest";
 import { createSupabasePkcePair, createSupabaseOAuthUrl, executeSupabaseAuth, type SupabaseAuthSession, type SupabaseAuthUser } from "./supabase-auth";
@@ -13,6 +13,14 @@ const openDocuments = new Map<number, string>();
 const projectDocuments = new Map<number, { root: string; entry: string; files: Map<string, string> }>();
 const supabaseRefreshLocks = new Map<string, Promise<{ session: SupabaseAuthSession | null; user: SupabaseAuthUser | null }>>();
 let win: BrowserWindow | null = null;
+const webPreviewWindows = new Map<number,{window:BrowserWindow;directory:string}>();
+const WEB_MEDIA_EXTENSIONS=["png","jpg","jpeg","gif","webp","avif","mp4","webm","ogv","mp3","wav","ogg","m4a","aac","flac"];
+const WEB_MEDIA_EXTENSION_SET=new Set(WEB_MEDIA_EXTENSIONS.map(x=>"."+x));
+const WEB_MEDIA_MAX_FILE=16*1024*1024,WEB_MEDIA_MAX_TOTAL=64*1024*1024,WEB_MEDIA_MAX_FILES=20;
+function isWithinDirectory(root:string,target:string):boolean{
+  const rel=relative(root,target);
+  return rel===""||(!rel.startsWith("..")&&!isAbsolute(rel)&&!rel.split(sep).includes(".."));
+}
 
 function trustedFrame(event: Electron.IpcMainInvokeEvent): void {
   const contents = event.sender;
@@ -206,7 +214,11 @@ app.whenReady().then(() => {
   if (initialAuthLink) void receiveSupabaseDeepLink(initialAuthLink);
   app.on("activate", () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
 });
-app.on("web-contents-created", (_event, contents) => contents.on("destroyed", () => { openDocuments.delete(contents.id); projectDocuments.delete(contents.id); }));
+app.on("web-contents-created", (_event, contents) => contents.on("destroyed", () => {
+  openDocuments.delete(contents.id);projectDocuments.delete(contents.id);
+  const preview=webPreviewWindows.get(contents.id);
+  if(preview&&!preview.window.isDestroyed())preview.window.close();
+}));
 app.on("window-all-closed", () => { if (process.platform !== "darwin") app.quit(); });
 
 ipcMain.handle("z:new", event => {
@@ -273,6 +285,110 @@ async function createWebExportForSender(event: Electron.IpcMainInvokeEvent, payl
   const assets = parseWebAssetBindings(raw);
   return { project, assets, result: await exportZProjectWebFromDirectory(project.root, { assets }, project.entry) };
 }
+ipcMain.handle("z:web-export-pick-assets", async event => {
+  trustedFrame(event);
+  const project=projectDocuments.get(event.sender.id);
+  if(!project)throw new Error("Open a Z project before importing media.");
+  const picked=await dialog.showOpenDialog(senderWindow(event),{
+    properties:["openFile","multiSelections"],
+    filters:[
+      {name:"Supported media",extensions:WEB_MEDIA_EXTENSIONS},
+      {name:"Images",extensions:["png","jpg","jpeg","gif","webp","avif"]},
+      {name:"Video",extensions:["mp4","webm","ogv"]},
+      {name:"Audio",extensions:["mp3","wav","ogg","m4a","aac","flac"]}
+    ]
+  });
+  if(picked.canceled||picked.filePaths.length===0)return {canceled:true,imported:[] as Array<{name:string;sourcePath:string;size:number}>,diagnostics:[] as string[]};
+  if(picked.filePaths.length>WEB_MEDIA_MAX_FILES)throw new Error("Select no more than "+WEB_MEDIA_MAX_FILES+" media files at once.");
+  const root=await realpath(project.root);
+  if(root!==project.root)throw new Error("Project root changed; reopen it before importing media.");
+  const assetsDir=join(root,"assets");
+  try{await mkdir(assetsDir,{mode:0o700});}catch(error){if((error as NodeJS.ErrnoException).code!=="EEXIST")throw error;}
+  const directoryInfo=await lstat(assetsDir);
+  if(!directoryInfo.isDirectory()||directoryInfo.isSymbolicLink()||await realpath(assetsDir)!==assetsDir)throw new Error("Project assets directory must be a regular directory inside the project.");
+  const imported:Array<{name:string;sourcePath:string;size:number}>=[];
+  const diagnostics:string[]=[];
+  let total=0;
+  for(const source of picked.filePaths){
+    const extension=extname(source).toLowerCase();
+    if(!WEB_MEDIA_EXTENSION_SET.has(extension)){diagnostics.push("Skipped unsupported media file: "+basename(source));continue;}
+    const info=await lstat(source);
+    if(!info.isFile()||info.isSymbolicLink()||info.size<=0||info.size>WEB_MEDIA_MAX_FILE){diagnostics.push("Skipped non-regular or oversized media file: "+basename(source));continue;}
+    if(total+info.size>WEB_MEDIA_MAX_TOTAL){diagnostics.push("Skipped remaining files because the 64 MiB import limit was reached.");break;}
+    const handle=await open(source,"r");
+    let bytes:Buffer;
+    try{
+      const opened=await handle.stat();
+      if(!opened.isFile()||opened.dev!==info.dev||opened.ino!==info.ino||opened.size!==info.size||opened.mtimeMs!==info.mtimeMs)throw new Error("Selected media changed during import.");
+      bytes=Buffer.alloc(info.size);
+      const read=await handle.read(bytes,0,bytes.length,0);
+      const latest=await handle.stat();
+      if(read.bytesRead!==info.size||latest.dev!==opened.dev||latest.ino!==opened.ino||latest.size!==opened.size||latest.mtimeMs!==opened.mtimeMs)throw new Error("Selected media changed while being copied.");
+    }finally{await handle.close();}
+    const stem=basename(source,extension).normalize("NFKC").replace(/[^A-Za-z0-9_-]/g,"_").replace(/^_+|_+$/g,"").slice(0,80)||"media";
+    let fileName=stem+extension,target=join(assetsDir,fileName);
+    try{await writeFile(target,bytes,{flag:"wx",mode:0o600});}
+    catch(error){
+      if((error as NodeJS.ErrnoException).code!=="EEXIST")throw error;
+      fileName=stem+"-"+randomBytes(4).toString("hex")+extension;
+      target=join(assetsDir,fileName);
+      await writeFile(target,bytes,{flag:"wx",mode:0o600});
+    }
+    total+=bytes.length;
+    imported.push({name:fileName,sourcePath:"assets/"+fileName,size:bytes.length});
+  }
+  return {canceled:false,imported,diagnostics};
+});
+ipcMain.handle("z:web-export-discover-assets", async event => {
+  trustedFrame(event);
+  const project=projectDocuments.get(event.sender.id);
+  if(!project)throw new Error("Open a Z project before scanning assets.");
+  if(await realpath(project.root)!==project.root)throw new Error("Project root changed; reopen it before scanning assets.");
+  const assets:ZDiscoveredWebAsset[]=await discoverZProjectWebAssets(project.root);
+  return assets;
+});
+ipcMain.handle("z:web-export-live-preview", async (event,payload:unknown) => {
+  const {result}=await createWebExportForSender(event,payload);
+  if(!result.ok)return {opened:false,entry:result.entry,diagnostics:result.diagnostics};
+  const previous=webPreviewWindows.get(event.sender.id);
+  if(previous&&!previous.window.isDestroyed())previous.window.close();
+  const directory=await mkdtemp(join(app.getPath("temp"),"zstudio-web-preview-"));
+  let preview:BrowserWindow|null=null;
+  try{
+    await writeZWebExport(result,directory);
+    preview=new BrowserWindow({
+      parent:senderWindow(event),width:1280,height:860,minWidth:800,minHeight:600,
+      title:"Z Studio · Web Preview · "+result.entry,autoHideMenuBar:true,show:false,backgroundColor:"#ffffff",
+      webPreferences:{contextIsolation:true,nodeIntegration:false,sandbox:true,webSecurity:true,allowRunningInsecureContent:false,webviewTag:false,devTools:!app.isPackaged}
+    });
+    const guard=(navigation:Electron.Event,url:string)=>{
+      try{
+        const parsed=new URL(url);
+        if(parsed.protocol!=="file:"){navigation.preventDefault();return;}
+        const target=resolve(fileURLToPath(url));
+        if(!isWithinDirectory(directory,target))navigation.preventDefault();
+      }catch{navigation.preventDefault();}
+    };
+    preview.webContents.setWindowOpenHandler(()=>({action:"deny"}));
+    preview.webContents.on("will-navigate",guard);
+    preview.webContents.on("will-redirect",guard);
+    preview.webContents.on("will-attach-webview",navigation=>navigation.preventDefault());
+    const ownedWindow=preview;
+    preview.on("closed",()=>{
+      const current=webPreviewWindows.get(event.sender.id);
+      if(current?.window===ownedWindow)webPreviewWindows.delete(event.sender.id);
+      void rm(directory,{recursive:true,force:true});
+    });
+    await preview.loadFile(join(directory,result.entry+".html"));
+    webPreviewWindows.set(event.sender.id,{window:preview,directory});
+    preview.show();
+    return {opened:true,entry:result.entry,diagnostics:result.diagnostics};
+  }catch(error){
+    if(preview&&!preview.isDestroyed())preview.close();
+    await rm(directory,{recursive:true,force:true});
+    throw error;
+  }
+});
 ipcMain.handle("z:web-export-preview", async (event, payload: unknown) => {
   const { project, assets, result } = await createWebExportForSender(event, payload);
   return { ok: result.ok, entry: result.entry, diagnostics: result.diagnostics, files: [...result.files.keys()].sort(), assetCount: assets.length };

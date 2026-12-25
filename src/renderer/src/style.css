@@ -75,3 +75,12 @@
 .web-output-list code{color:#b9b0f0;font-size:10px}
 .web-export-footnote{display:block;color:#777d90;line-height:1.5;margin-top:12px}
 @media(max-width:620px){.web-project-summary{grid-template-columns:70px 1fr}.web-asset-form{grid-template-columns:1fr}.web-source-field,.web-asset-form>button{grid-column:auto}.web-export-actions{flex-direction:column}}
+
+.web-asset-tools{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}
+.web-asset-tools button,.web-asset-form .web-use-discovered{display:inline-flex;align-items:center;justify-content:center;gap:7px;border:1px solid #414555;background:#252835;color:#e0e2ec;border-radius:6px;padding:9px 11px;font-size:11px;cursor:pointer}
+.web-asset-tools button:hover:not(:disabled),.web-asset-form .web-use-discovered:hover:not(:disabled){border-color:#8069f0;background:#302b45}
+.web-asset-tools button:disabled,.web-asset-form .web-use-discovered:disabled{opacity:.45;cursor:not-allowed}
+.web-asset-form .web-use-discovered{grid-column:1/-1;justify-self:start}
+.web-asset-tools button svg{flex:0 0 auto}
+.web-export-actions>button{font-size:11px}
+@media(max-width:620px){.web-asset-tools{display:grid;grid-template-columns:1fr}.web-asset-form .web-use-discovered{grid-column:auto}}

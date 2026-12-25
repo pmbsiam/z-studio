@@ -3,7 +3,7 @@ const assert=require("node:assert/strict");
 const fs=require("node:fs/promises");
 const os=require("node:os");
 const path=require("node:path");
-const {exportZProjectWebFromDirectory,createZWebZip,writeZWebExport}=require("../.test-dist/compiler/backends/web.js");
+const {exportZProjectWebFromDirectory,createZWebZip,writeZWebExport,discoverZProjectWebAssets}=require("../.test-dist/compiler/backends/web.js");
 const index=`file: #home.
 button..
   id: goHome.
@@ -37,3 +37,22 @@ task: #load action:#loadAction.
 action: #loadAction call capability databaseRead input {"id":"1"}.
 activity: element:#read on click task:#load.
 `);const result=await exportZProjectWebFromDirectory(root);assert.equal(result.ok,false);assert.ok(result.diagnostics.some(x=>x.includes("ZWEB2001")));}finally{await fs.rm(root,{recursive:true,force:true});}});
+
+test("asset auto-discovery finds supported project media and excludes hidden folders and symlinks",async()=>{
+ const root=await fs.mkdtemp(path.join(os.tmpdir(),"z-web-discovery-")),outside=await fs.mkdtemp(path.join(os.tmpdir(),"z-web-discovery-out-"));
+ try{
+  await fs.writeFile(path.join(root,"index.z"),index);
+  await fs.mkdir(path.join(root,"assets","images"),{recursive:true});
+  await fs.mkdir(path.join(root,".private"),{recursive:true});
+  await fs.mkdir(path.join(root,"node_modules","package"),{recursive:true});
+  await fs.writeFile(path.join(root,"assets","images","logo.png"),Buffer.from([1,2,3]));
+  await fs.writeFile(path.join(root,"assets","clip.mp4"),Buffer.from([4,5,6]));
+  await fs.writeFile(path.join(root,".private","hidden.png"),Buffer.from([7]));
+  await fs.writeFile(path.join(root,"node_modules","package","ignored.mp3"),Buffer.from([8]));
+  await fs.writeFile(path.join(outside,"outside.jpg"),Buffer.from([9]));
+  await fs.symlink(path.join(outside,"outside.jpg"),path.join(root,"assets","escape.jpg"));
+  await fs.writeFile(path.join(root,"assets","notes.txt"),"not media");
+  const found=await discoverZProjectWebAssets(root);
+  assert.deepEqual(found.map(x=>[x.sourcePath,x.kind]),[["assets/clip.mp4","video"],["assets/images/logo.png","image"]]);
+ }finally{await fs.rm(root,{recursive:true,force:true});await fs.rm(outside,{recursive:true,force:true});}
+});
