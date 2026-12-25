@@ -117,3 +117,40 @@ Z Studio now creates PKCE verifier/challenge pairs using cryptographically secur
 Supported OAuth provider identifiers currently include Google, GitHub, Discord, Facebook, Apple, Azure, Bitbucket, Figma, GitLab, Kakao, Keycloak, LinkedIn OIDC, Notion, Slack OIDC, Snapchat, Spotify, Twitch, Twitter, WorkOS and Zoom. Each provider still needs to be enabled/configured in the user's Supabase Auth dashboard. The redirect pattern zstudio://auth/callback* must be added to the project's Auth URL allowlist to permit the per-flow query parameter. Email confirmation uses Supabase's configured confirmation URL with the same redirect target.
 
 Automated tests cover verifier/challenge shape, S256 OAuth URL construction, provider/callback allowlisting, PKCE signup parameters and one-time code exchange. Tests use mocked HTTP responses; live provider/email delivery remains unverified. MFA, password recovery/change and email-change flows remain future work.
+
+
+## Latest implementation and verification checkpoint (2026-12-25)
+
+### Verified CI checkpoint
+
+Commit `a84bef9e3ca5b0917f93e61f025e5562942d4a1d` completed GitHub Actions successfully (run [51803442658](https://github.com/pmbsiam/z-studio/actions/runs/51803442658)):
+- Dependency security audit passed.
+- TypeScript type-check passed.
+- Automated test suite passed (58 tests at that checkpoint).
+- Windows NSIS installer and portable package built.
+- Packaged-artifact secret scan passed.
+- Windows package upload passed.
+
+This verifies the exact commit above only. It does not certify the product or later commits.
+
+### New work added after that checkpoint
+
+- Added structural golden tests covering nested AST shape, Unicode text values, indentation-independent parsing, mandatory terminators, exact closing pairs, property-order independence and last-declaration-wins behavior.
+- Updated the test command to execute all `tests/*.test.cjs` suites, so the golden tests run in CI.
+- Added [THREAT-MODEL.md](THREAT-MODEL.md), an initial documented threat model with assets, trust boundaries, mitigations, security invariants and remaining release gates. It is explicitly not an independent security assessment.
+
+### Verification pending for newer commits
+
+The golden-test commit `d6e8bd733a49bac15d1c7f52d4a8b2b18aec8c99` has passed dependency audit, type-check and automated tests in run [51804143263](https://github.com/pmbsiam/z-studio/actions/runs/51804143263) at the time of this update; Windows packaging, artifact scan and upload were still running. The later documentation commit is also awaiting its own CI run. Do not mark these commits fully green until their complete workflows succeed.
+
+### Remaining work by dependency
+
+- **Phase 0:** ZSPEC-61–70 require author review; complete language specification and version compatibility policy are not frozen; confirm exact Zigo Cloud and 'clouad' product identities.
+- **Phase 1:** initial threat model exists, but independent review, full permission model, supported-platform matrix, service/device capability contracts, lockfile/reproducible installation and complete lint/security regression gates remain.
+- **Phase 2:** lexer/parser/AST, initial semantic analysis, project resolver and v0.1 behavior lowering exist. Full type system, expressions, data-flow analysis, project-wide semantic linking, standard library, fuzz tests and complete author-approved golden coverage remain.
+- **Phase 3:** typed internal runtime exists. A production capability broker, OS permission lifecycle, platform abstraction, Web ZIP backend, Kotlin/Gradle Android backend and real APK/AAB pipeline remain.
+- **Phase 4:** Supabase REST and Auth/OAuth/PKCE adapters exist but have only mocked automated HTTP verification; live provider verification, MFA/recovery, Realtime, Storage and the other provider adapters remain.
+- **Phase 5:** editor, explorer foundation, diagnostics and restricted preview exist. Full language server, runtime-backed visual designer, debugger, device manager and profiling remain.
+- **Phase 6:** one Windows CI commit built and uploaded installer/portable artifacts. Clean-machine validation, Android real-device tests, release signing, cross-platform validation and independent security sign-off remain.
+
+A successful CI workflow is a necessary engineering gate, not proof that every roadmap phase is complete.
