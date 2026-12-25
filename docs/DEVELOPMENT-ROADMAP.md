@@ -154,3 +154,21 @@ The golden-test commit `d6e8bd733a49bac15d1c7f52d4a8b2b18aec8c99` has passed dep
 - **Phase 6:** one Windows CI commit built and uploaded installer/portable artifacts. Clean-machine validation, Android real-device tests, release signing, cross-platform validation and independent security sign-off remain.
 
 A successful CI workflow is a necessary engineering gate, not proof that every roadmap phase is complete.
+
+
+## Compiler and backend implementation update (2026-12-25)
+
+New source modules are now present:
+- Typed expression AST validation with type diagnostics. This is not yet connected to author-facing Z expression syntax; no grammar was invented.
+- Project-wide page and page-scoped element symbol linker; project compilation includes linker diagnostics.
+- Host-owned typed capability broker with deny-by-default registration, explicit permission request, project/capability scoped grants, cancellation and revocation.
+- Runtime platform registry/session contracts for web, desktop and Android adapters.
+- Static web HTML export with escaped source text and script-disabled CSP.
+- Native Kotlin/Android Views Gradle project generator; no WebView.
+
+These are implementation foundations, not full completion of the six requested workstreams. Outstanding gates:
+- Complete grammar-approved type system, expression parser, source-span diagnostics, data-flow checks and symbol visibility rules.
+- OS-backed permission prompts, durable consent policy, per-operation authorization and concrete platform adapters.
+- Full dynamic web runtime, assets, routing, ZIP packaging and browser tests.
+- Full Z control/media/behavior lowering to Kotlin, Gradle wrapper, SDK build pipeline, APK/AAB signing, emulator/device tests.
+- Dedicated tests and a successful CI run for the new modules. Do not describe the latest main commit as green until the complete workflow passes.
