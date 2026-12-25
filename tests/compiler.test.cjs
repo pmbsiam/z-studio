@@ -398,3 +398,28 @@ test("multi-file resolver enforces the per-file source size limit", async () => 
     await fs.rm(root, { recursive: true, force: true });
   }
 });
+
+test("behavior runtime refuses undeclared navigation targets", () => {
+  assert.throws(() => createZBehaviorRuntime({
+    actions: [{ name: "goFlow", steps: [{ kind: "navigate", page: "unlistedPage" }] }],
+    tasks: [{ name: "goTask", action: "goFlow" }],
+    works: [], activities: [], pages: []
+  }, { navigate: () => undefined }), ZBehaviorConfigurationError);
+});
+
+test("behavior runtime refuses work bindings to undeclared elements", () => {
+  assert.throws(() => createZBehaviorRuntime({
+    actions: [{ name: "noop", steps: [] }],
+    tasks: [{ name: "noopTask", action: "noop" }],
+    elements: [],
+    works: [{ elementId: "missingElement", task: "noopTask" }],
+    activities: []
+  }, { navigate: () => undefined }), ZBehaviorConfigurationError);
+});
+
+test("behavior runtime requires act-as element roles to exist in the symbol table", () => {
+  assert.throws(() => createZBehaviorRuntime({
+    actions: [], tasks: [], elements: [], works: [], activities: [],
+    roles: [{ targetId: "missingElement", description: "form collector" }]
+  }, { navigate: () => undefined }), ZBehaviorConfigurationError);
+});
