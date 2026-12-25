@@ -11,6 +11,8 @@ declare global {
   interface Window { zStudio?: {
     newFile: () => Promise<boolean>;
     openFile: () => Promise<{name:string;content:string}|null>;
+    openProject: () => Promise<{entry:string;files:Array<{name:string;content:string}>;diagnostics:Array<{code:string;severity:"error"|"warning";message:string;start:{file:string;line:number;column:number;offset:number};end:{file:string;line:number;column:number;offset:number}}>;ok:boolean}|null>;
+    saveProjectFile: (name:string,content:string) => Promise<{name:string}|null>;
     saveFile: (content:string) => Promise<{name:string}|null>;
   } }
 }
@@ -37,6 +39,9 @@ type FileTab = {name:string;path?:string;content:string};
 export default function App() {
   const [tab,setTab]=useState<FileTab>({name:"main.z",content:starter});
   const [dirty,setDirty]=useState(false);
+  const [projectFiles,setProjectFiles]=useState<Record<string,string>>({});
+  const [projectDiagnostics,setProjectDiagnostics]=useState<Array<{code:string;severity:"error"|"warning";message:string;start:{file:string;line:number;column:number;offset:number};end:{file:string;line:number;column:number;offset:number}}>>([]);
+  const [projectOpen,setProjectOpen]=useState(false);
   const [status,setStatus]=useState("Ready");
   const [consoleOpen,setConsoleOpen]=useState(true);
   const editorRef = useRef<Monaco.editor.IStandaloneCodeEditor | null>(null);
@@ -70,32 +75,48 @@ export default function App() {
     })));
   }, [compilation]);
   async function openFile(){
-    try { const f=await window.zStudio?.openFile(); if(f){setTab(f);setDirty(false);setStatus("Opened "+f.name);} }
+    try { const f=await window.zStudio?.openFile(); if(f){setTab(f);setProjectFiles({});setProjectDiagnostics([]);setProjectOpen(false);setDirty(false);setStatus("Opened "+f.name);} }
     catch (error) { setStatus("Open failed: "+(error instanceof Error ? error.message : "Unknown error")); }
   }
   async function saveFile(){
-    try { const f=await window.zStudio?.saveFile(tab.content); if(f){setTab({...tab,...f});setDirty(false);setStatus("Saved "+f.name);} }
+    try { const f=projectOpen ? await window.zStudio?.saveProjectFile(tab.name.replace(/\.z$/i,""),tab.content) : await window.zStudio?.saveFile(tab.content); if(f){setTab({...tab,...f});if(projectOpen)setProjectFiles(current=>({...current,[tab.name.replace(/\.z$/i,"")]:tab.content}));setDirty(false);setStatus("Saved "+f.name);} }
     catch (error) { setStatus("Save failed: "+(error instanceof Error ? error.message : "Unknown error")); }
   }
   async function newFile(){
-    try { await window.zStudio?.newFile(); setTab({name:"untitled.z",content:""});setDirty(false);setStatus("New Z file"); }
+    try { await window.zStudio?.newFile(); setProjectFiles({});setProjectDiagnostics([]);setProjectOpen(false);setTab({name:"untitled.z",content:""});setDirty(false);setStatus("New Z file"); }
     catch (error) { setStatus("New file failed: "+(error instanceof Error ? error.message : "Unknown error")); }
+  }
+  async function openProject(){
+    try {
+      const project=await window.zStudio?.openProject();
+      if(!project)return;
+      const contents=Object.fromEntries(project.files.map(file=>[file.name,file.content]));
+      setProjectFiles(contents);setProjectDiagnostics(project.diagnostics);setProjectOpen(true);
+      const entry=contents[project.entry]!==undefined?project.entry:Object.keys(contents)[0];
+      if(entry)setTab({name:entry+".z",content:contents[entry]});
+      setDirty(false);setStatus(project.ok?"Loaded project · "+project.files.length+" page(s)":"Project loaded with "+project.diagnostics.length+" diagnostic(s)");
+    } catch(error){setStatus("Project open failed: "+(error instanceof Error?error.message:"Unknown error"));}
+  }
+  function selectProjectFile(name:string){
+    if(dirty && !window.confirm("Discard unsaved changes in the current file?"))return;
+    const content=projectFiles[name];if(content===undefined)return;
+    setTab({name:name+".z",content});setDirty(false);setStatus("Opened "+name+".z");
   }
   return <div className="app-shell">
     <header className="topbar"><div className="brand"><div className="brand-mark">Z</div><div><b>Z Studio</b><small>LANGUAGE WORKSPACE</small></div></div>
-      <div className="top-actions"><button onClick={newFile}><Plus size={15}/> New</button><button onClick={openFile}><FolderOpen size={15}/> Open</button><button className="primary" onClick={saveFile}><Save size={15}/> Save</button><span className="version">PREVIEW 0.1.0</span></div>
+      <div className="top-actions"><button onClick={newFile}><Plus size={15}/> New</button><button onClick={openFile}><FolderOpen size={15}/> Open</button><button onClick={openProject}><FolderOpen size={15}/> Open Project</button><button className="primary" onClick={saveFile}><Save size={15}/> Save</button><span className="version">PREVIEW 0.1.0</span></div>
     </header>
     <div className="menubar"><span>File</span><span>Edit</span><span>Selection</span><span>View</span><span>Run</span><span>Help</span><div className="spacer"/><span className="workspace-label">Z LANGUAGE PROJECT <ChevronDown size={13}/></span></div>
     <main className="workbench">
       <aside className="activitybar"><div className="active"><FileCode2/></div><div><Search/></div><div><Braces/></div><div><Activity/></div><div className="bottom"><Settings2/></div></aside>
-      <aside className="sidebar"><div className="side-heading">EXPLORER <ChevronDown size={13}/></div><div className="project-name"><ChevronDown size={13}/> Z PROJECT</div><div className="file-row selected"><FileCode2 size={15}/>{tab.name}{dirty&&<i>●</i>}</div><div className="side-note">Open a .z file or create a new one to begin.</div>
+      <aside className="sidebar"><div className="side-heading">EXPLORER <ChevronDown size={13}/></div><div className="project-name"><ChevronDown size={13}/> {projectOpen?"PROJECT · index.z":"Z PROJECT"}</div>{projectOpen ? Object.keys(projectFiles).sort((a,b)=>a==="index"?-1:b==="index"?1:a.localeCompare(b)).map(name=><div key={name} className={"file-row "+(tab.name===name+".z"?"selected":"")} onClick={()=>selectProjectFile(name)}><FileCode2 size={15}/>{name}.z{tab.name===name+".z"&&dirty&&<i>●</i>}</div>) : <div className="file-row selected"><FileCode2 size={15}/>{tab.name}{dirty&&<i>●</i>}</div>}<div className="side-note">{projectOpen?Object.keys(projectFiles).length+" resolved project page(s).":"Open a project folder containing index.z to load linked pages."}</div>
         <div className="outline"><span>OUTLINE</span><small>Structure appears here as Z parsing is added.</small></div>
       </aside>
       <section className="editor-area"><div className="tabbar"><div className="tab active"><FileCode2 size={14}/>{tab.name}{dirty&&<i>●</i>}<span className="close">×</span></div><div className="editor-tools"><span>UTF-8</span><span> Z</span></div></div>
         <div className="editor-wrap"><Editor height="100%" language="z-language" theme="z-studio-dark" beforeMount={registerZLanguage} onMount={handleEditorMount} value={tab.content} onChange={v=>{setTab({...tab,content:v??""});setDirty(true);}} options={{fontSize:14,fontFamily:"JetBrains Mono, Consolas, monospace",minimap:{enabled:true},padding:{top:18},lineNumbers:"on",scrollBeyondLastLine:false,wordWrap:"on",automaticLayout:true,tabSize:2,renderLineHighlight:"all"}} /></div>
         <div className="console" style={{height:consoleOpen?170:32}}><div className="console-head"><div onClick={()=>setConsoleOpen(!consoleOpen)}><Terminal size={14}/> OUTPUT <span className="muted">PROBLEMS&nbsp;&nbsp; DEBUG CONSOLE</span></div><button onClick={()=>setConsoleOpen(!consoleOpen)}>{consoleOpen?"−":"+"}</button></div>{consoleOpen&&<div className="console-body"><p><span className="prompt">Z Studio</span> — {status}</p><p className="muted">Compiler: {compilation.ok ? "No blocking diagnostics" : compilation.diagnostics.length + " diagnostic(s)"}</p>
           {compilation.diagnostics.map((item, index) => <p key={item.code + "-" + item.start.line + "-" + index} className="muted">{item.code} · {item.start.line}:{item.start.column} · {item.message}</p>)}
-          <p className="muted">Lexer, parser, semantic analysis and safe preview are active. Behavior source lowering, event wiring and export backends remain in development.</p></div>}</div>
+          {projectDiagnostics.map((item,index)=><p key={"project-"+index} className="muted">{item.code} · {item.start.file}:{item.start.line}:{item.start.column} · {item.message}</p>)}<p className="muted">Lexer, parser, semantic analysis, confined project loading and safe preview are active. Behavior source lowering awaits the final approved work/task/action/activity grammar.</p></div>}</div>
       </section>
       <aside className="preview"><div className="preview-head"><span><Smartphone size={14}/> LIVE PREVIEW</span><span className="preview-tag">9:16</span></div><div className="phone-frame"><div className="phone-screen">{compilation.ok ? <ZPreview document={compilation.ast} /> : <div className="preview-placeholder"><div className="preview-icon"><Code2 size={25}/></div><b>Preview paused</b><p>Fix the Z syntax diagnostics to refresh the preview.</p></div>}</div></div><div className="preview-foot">MOBILE CANVAS · 9:16</div></aside>
     </main>
