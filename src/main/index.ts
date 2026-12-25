@@ -287,8 +287,15 @@ ipcMain.handle("z:web-export-zip", async (event, payload: unknown) => {
   });
   if (picked.canceled || !picked.filePath) return { saved: false, canceled: true, ok: true, diagnostics: result.diagnostics };
   const target = extname(picked.filePath).toLowerCase() === ".zip" ? picked.filePath : picked.filePath + ".zip";
-  await writeFile(target, Buffer.from(archive.bytes), { flag: "wx", mode: 0o600 });
-  return { saved: true, canceled: false, ok: true, path: target, entries: archive.entries, diagnostics: result.diagnostics };
+  const temporary = join(dirname(target), "." + basename(target) + "." + randomBytes(8).toString("hex") + ".tmp");
+  try {
+    await writeFile(temporary, Buffer.from(archive.bytes), { flag: "wx", mode: 0o600 });
+    await rename(temporary, target);
+  } catch (error) {
+    await rm(temporary, { force: true }).catch(() => undefined);
+    throw error;
+  }
+  return { saved: true, canceled: false, ok: true, fileName: basename(target), entries: archive.entries, diagnostics: result.diagnostics };
 });
 
 ipcMain.handle("z:save-project-file", async (event, payload: unknown) => {

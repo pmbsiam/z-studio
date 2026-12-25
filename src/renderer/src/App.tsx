@@ -176,7 +176,7 @@ export default function App() {
       const project=await window.zStudio?.openProject();
       if(!project)return;
       const contents=Object.fromEntries(project.files.map(file=>[file.name,file.content]));
-      setProjectFiles(contents);setProjectDiagnostics(project.diagnostics);setProjectOpen(true);
+      setProjectFiles(contents);setProjectDiagnostics(project.diagnostics);setProjectOpen(true);setWebAssetBindings([]);setWebExportReport(null);
       const entry=contents[project.entry]!==undefined?project.entry:Object.keys(contents)[0];
       if(entry)setTab({name:entry+".z",content:contents[entry]});
       setDirty(false);setStatus(project.ok?"Loaded project · "+project.files.length+" page(s)":"Project loaded with "+project.diagnostics.length+" diagnostic(s)");
@@ -197,8 +197,8 @@ export default function App() {
   }
   function addWebAssetBinding(){
     if(!assetPage||!assetElement||!assetSource.trim())return setStatus("Choose a page and element, then enter a project-relative asset path.");
-    if(assetSource.trim().startsWith("/")||assetSource.trim().includes("\\\\")||assetSource.trim().split("/").some(x=>x===".."||x==="."))return setStatus("Asset source must be a safe project-relative path.");
-    const ext=assetSource.trim().match(/\\.[A-Za-z0-9]{1,8}$/)?.[0]??".bin";
+    if(assetSource.trim().startsWith("/")||assetSource.trim().includes("\\")||assetSource.trim().split("/").some(x=>x===".."||x==="."))return setStatus("Asset source must be a safe project-relative path.");
+    const ext=assetSource.trim().match(/\.[A-Za-z0-9]{1,8}$/)?.[0]??".bin";
     const binding={page:assetPage,elementId:assetElement,sourcePath:assetSource.trim(),outputPath:"assets/"+assetPage+"-"+assetElement+ext};
     if(webAssetBindings.some(x=>x.page===binding.page&&x.elementId===binding.elementId))return setStatus("This element already has an asset binding.");
     if(webAssetBindings.some(x=>x.outputPath===binding.outputPath))return setStatus("That output path is already used.");
