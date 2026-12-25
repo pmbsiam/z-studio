@@ -38,7 +38,7 @@ A green status is permitted only when all mandatory release gates have passed on
 The initial Z lexer/parser now adds source-located blocking diagnostics for:
 - malformed property statements and missing mandatory final periods;
 - mismatched element closing tags, invalid dot-depth nesting and unclosed elements;
-- duplicate IDs within one parsed file;
+- duplicate IDs within one parsed file and canonical case-sensitive element-reference resolution (including rejection of `@` as an alias);
 - file references that do not match the restricted `file:#name` identifier form;
 - likely hard-coded credentials in sensitive property names and common token/key formats, with diagnostic messages that do not echo the detected value.
 
