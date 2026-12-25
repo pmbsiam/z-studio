@@ -1,6 +1,6 @@
 # Z Language Specification — Draft v0.1.0
 
-**Status:** Consolidated working draft; policy decisions ZSPEC-01–50 recorded; ZSPEC-51–70 approved by author at baseline-policy level; security hardening rules added from the author's audit. Not frozen for compiler implementation. Not frozen for compiler implementation.  
+**Status:** Consolidated working draft; ZSPEC-01–60 are recorded as author-approved baseline decisions; ZSPEC-61–70 remain proposals pending explicit author review; security hardening rules from the author's audit are recorded. Not frozen for compiler implementation.  
 **Source of truth:** Language-author rules and examples in the repository README, reviewed on 2026-12-25.  
 **Important:** This document preserves author-defined behavior and records unresolved decisions. It does not invent new Z syntax.
 
