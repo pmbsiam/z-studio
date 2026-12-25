@@ -40,12 +40,12 @@ The selected project directory is a trusted user choice. The resolver is not a g
 The source grammar for behavior declarations is not yet frozen. The runtime therefore accepts a typed internal `ZBehaviorProgram`; it does **not** claim to parse new author-facing Z syntax.
 
 The internal model keeps the author's concepts separate:
-- **work** binds an element ID to one task.
+- **work** binds an element ID from the semantic symbol table to one task. The program must include the declared element symbol list.
 - **task** selects one action.
 - **action** is an ordered sequence of typed steps.
 - **activity** binds an approved trigger (`click` or `pointer touch`) to the task assigned to that element.
 - **act as** is represented as bounded role metadata.
-- **act changer** is represented as a page transition that runs only after its associated task completes successfully.
+- **act changer** is represented as a page transition that runs only after its associated task completes successfully. Transition targets must exist in the loaded project page symbol list.
 
 Current action steps:
 - `set state` — write a primitive value into runtime-local state.
@@ -55,7 +55,7 @@ Current action steps:
 
 Safety behavior:
 - No `eval`, JavaScript source execution, HTML interpretation, dynamic module loading, arbitrary URL fetching or implicit provider integration.
-- Unknown task/action/capability/trigger references fail closed.
+- Unknown task/action/capability/trigger, element ID or page references fail closed; navigation is limited to pages declared by the loaded project.
 - Capability lookup uses own properties only; inherited object methods are not capabilities.
 - Host adapter exceptions are redacted in returned runtime errors.
 - Task steps execute sequentially; cancellation uses `AbortSignal`.
