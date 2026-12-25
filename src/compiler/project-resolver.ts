@@ -11,6 +11,7 @@ const decoder = new TextDecoder("utf-8", { fatal: true });
 
 export type ZResolvedFile = {
   name: string;
+  source: string;
   absolutePath: string;
   compilation: ZCompileResult;
   semantic: ZSemanticResult;
@@ -100,7 +101,7 @@ export async function loadZProject(projectDirectory: string, entry = "index"): P
       const loaded = await readProjectFile(root, name);
       const compilation = parseZSource(loaded.source, name + ".z");
       const semantic = analyzeZDocument(compilation.ast);
-      files.set(name, { name, absolutePath: loaded.path, compilation, semantic });
+      files.set(name, { name, absolutePath: loaded.path, source: loaded.source, compilation, semantic });
       diagnostics.push(...compilation.diagnostics, ...semantic.diagnostics);
 
       for (const reference of semantic.pageReferences) {
