@@ -19,3 +19,16 @@
 .secret-list code{font-size:12px;color:#c7c9ff}
 .secret-list button{background:transparent;color:#ff9999;border:1px solid #74434a;border-radius:5px;padding:4px 8px;cursor:pointer}
 .secret-list small{color:#9ba1b1}
+
+.auth-tabs{display:flex;gap:7px;margin:14px 0}
+.auth-tabs button{flex:1;background:#20232d;color:#b9bdcb;border:1px solid #383d4d;border-radius:6px;padding:9px;cursor:pointer}
+.auth-tabs button.active{background:#332b57;border-color:#8069f0;color:#fff}
+.auth-dialog form button{display:flex;align-items:center;gap:7px}
+.auth-account{display:grid;gap:8px;padding:15px;background:#11141c;border:1px solid #333746;border-radius:8px;margin:14px 0}
+.auth-account b{color:#a997ff}
+.auth-account span{font-size:13px;overflow-wrap:anywhere}
+.auth-account small,.auth-footnote{font-size:11px;line-height:1.6;color:#9095a7}
+.auth-signout{display:flex;align-items:center;gap:7px;border:1px solid #74434a;background:#2a1b20;color:#ffaaaa;border-radius:6px;padding:9px 12px;cursor:pointer}
+.auth-signout:disabled,.auth-dialog form button:disabled{opacity:.55;cursor:wait}
+.auth-message{padding:9px 11px;border-radius:6px;background:#242236;color:#d7d0ff;overflow-wrap:anywhere}
+.auth-footnote{display:block;margin-top:16px}
