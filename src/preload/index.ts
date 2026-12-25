@@ -12,5 +12,9 @@ contextBridge.exposeInMainWorld("zStudio", Object.freeze({
   renameProjectFile: (from: string, to: string): Promise<{ from: string; name: string }> => ipcRenderer.invoke("z:rename-project-file", { from, to }),
   deleteProjectFile: (name: string): Promise<SavedZFile> => ipcRenderer.invoke("z:delete-project-file", { name }),
   clipboardWriteText: (text: string): Promise<{ written: boolean }> => ipcRenderer.invoke("z:clipboard-write", { text }),
+  listSecretNames: (): Promise<string[]> => ipcRenderer.invoke("z:secrets-list"),
+  setSecret: (name: string, value: string): Promise<{ saved: boolean; names: string[] }> => ipcRenderer.invoke("z:secrets-set", { name, value }),
+  deleteSecret: (name: string): Promise<{ deleted: boolean; names: string[] }> => ipcRenderer.invoke("z:secrets-delete", { name }),
+  supabaseQuery: (input: unknown): Promise<unknown> => ipcRenderer.invoke("z:supabase-query", input),
   saveFile: (content: string): Promise<SavedZFile | null> => ipcRenderer.invoke("z:save", { content })
 }));
