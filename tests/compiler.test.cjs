@@ -444,3 +444,16 @@ test("semantic analysis rejects an unsupported or unsafe act-changer target", ()
   assert.ok(semantic.diagnostics.some(item => item.code === "Z3008"));
   assert.equal(semantic.pageTransitions.length, 0);
 });
+
+test("project resolver includes the act-changer destination page", async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "z-project-transition-"));
+  try {
+    await fs.writeFile(path.join(root, "index.z"), "act changer: complete act as then load #home.z.", "utf8");
+    await fs.writeFile(path.join(root, "home.z"), "div...\ndiv...", "utf8");
+    const project = await loadZProject(root);
+    assert.equal(project.ok, true);
+    assert.equal(project.files.has("home"), true);
+  } finally {
+    await fs.rm(root, { recursive: true, force: true });
+  }
+});
