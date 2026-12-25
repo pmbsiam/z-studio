@@ -108,3 +108,12 @@ Still incomplete: real Supabase Auth login/session refresh, realtime subscriptio
 The desktop main process now provides email/password sign-up and sign-in, handles email-confirmation-required responses, persists access/refresh tokens only inside the OS-encrypted project vault, refreshes near-expiry sessions before Auth-state reads and database calls, and signs out with the local session scope. The renderer receives only minimal account metadata and never receives access or refresh tokens. PostgREST calls automatically use the saved authenticated user's access token so Supabase RLS can apply the user's policies.
 
 Automated tests exercise sign-in, confirmation-required signup, refresh-token rotation, local sign-out, malformed credentials and privileged-key rejection with mocked HTTP responses. These tests verify request shaping and local behavior only; they do not prove connectivity to a user-owned Supabase project. OAuth/PKCE, MFA, recovery/change-password, Realtime and Storage remain future work.
+
+
+## Native Supabase OAuth and PKCE update (2026-12-25)
+
+Z Studio now creates PKCE verifier/challenge pairs using cryptographically secure random bytes and SHA-256. Email/password signup sends the PKCE challenge and zstudio://auth/callback?flow=... redirect to Supabase, preserving the verifier only in the encrypted project vault. Social sign-in uses the Supabase authorize endpoint with an explicit provider allowlist and the same PKCE callback scheme. The Electron main process registers the custom protocol, handles cold-start and second-instance callbacks, verifies the per-flow identifier, exchanges the one-time code server-side, persists the resulting session encrypted, and notifies the renderer with status only.
+
+Supported OAuth provider identifiers currently include Google, GitHub, Discord, Facebook, Apple, Azure, Bitbucket, Figma, GitLab, Kakao, Keycloak, LinkedIn OIDC, Notion, Slack OIDC, Snapchat, Spotify, Twitch, Twitter, WorkOS and Zoom. Each provider still needs to be enabled/configured in the user's Supabase Auth dashboard. The redirect URI zstudio://auth/callback must be added to the project's Auth URL allowlist. Email confirmation uses Supabase's configured confirmation URL with the same redirect target.
+
+Automated tests cover verifier/challenge shape, S256 OAuth URL construction, provider/callback allowlisting, PKCE signup parameters and one-time code exchange. Tests use mocked HTTP responses; live provider/email delivery remains unverified. MFA, password recovery/change and email-change flows remain future work.
