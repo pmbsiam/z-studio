@@ -387,9 +387,13 @@ async function buildDesktopProject(event:Electron.IpcMainInvokeEvent,root:string
  const dir=await mkdtemp(join(app.getPath("temp"),"zstudio-desktop-build-"));
  try{
   await writeGeneratedFiles(dir,generated.files);
-  const installLog=await runBuildCommand("npm",["install","--no-audit","--no-fund"],dir,15*60*1000,process.env);
+  const installCommand=process.platform==="win32"?"cmd.exe":"npm";
+  const installArgs=process.platform==="win32"?["/d","/s","/c","npm install --no-audit --no-fund"]:["install","--no-audit","--no-fund"];
+  const installLog=await runBuildCommand(installCommand,installArgs,dir,15*60*1000,process.env);
   const script=target==="windows"?"package:windows":target==="linux"?"package:linux":"package:macos";
-  const buildLog=await runBuildCommand("npm",["run",script],dir,25*60*1000,process.env);
+  const buildCommand=process.platform==="win32"?"cmd.exe":"npm";
+  const buildArgs=process.platform==="win32"?["/d","/s","/c","npm run "+script]:["run",script];
+  const buildLog=await runBuildCommand(buildCommand,buildArgs,dir,25*60*1000,process.env);
   const dist=join(dir,"dist"),names=await readdir(dist),suffix=target==="windows"?".exe":target==="linux"?".appimage":".dmg",choices:string[]=[];
   for(const name of names){if(extname(name).toLowerCase()!==suffix)continue;const full=join(dist,name),info=await lstat(full);if(info.isFile()&&!info.isSymbolicLink()&&info.size)choices.push(full);}
   if(!choices.length)throw new Error("Packaging completed but no "+suffix+" artifact was found.\n"+buildLog.slice(-5000));
