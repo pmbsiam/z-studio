@@ -6,3 +6,12 @@ dist/
 .DS_Store
 .vscode/
 .idea/
+
+# Local credentials and environment files
+secrets.z
+secrets.*.z
+.env
+.env.*
+!.env.example
+*.keystore
+*.jks
