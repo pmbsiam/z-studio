@@ -3,7 +3,8 @@ import Editor, { type OnMount } from "@monaco-editor/react";
 import type * as Monaco from "monaco-editor";
 import { Activity, Braces, ChevronDown, Code2, FileCode2, FolderOpen, Plus, Save, Search, Settings2, Smartphone, Terminal } from "lucide-react";
 import { registerZLanguage } from "./zLanguage";
-import { analyzeZDocument, parseZSource } from "../../compiler";
+import { parseZSource } from "../../compiler/parser";
+import { analyzeZDocument } from "../../compiler/semantic";
 import { ZPreview } from "./ZPreview";
 
 declare global {
