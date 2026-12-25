@@ -1,10 +1,11 @@
-import { app, BrowserWindow, clipboard, dialog, ipcMain, safeStorage, session } from "electron";
+import { app, BrowserWindow, clipboard, dialog, ipcMain, safeStorage, session, shell } from "electron";
+import { randomBytes } from "node:crypto";
 import { lstat, open, realpath, rename, rm, writeFile } from "node:fs/promises";
 import { basename, dirname, extname, join, relative, resolve, sep, isAbsolute } from "node:path";
 import { loadZProject } from "../compiler/node";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { executeSupabaseQuery } from "./supabase-rest";
-import { executeSupabaseAuth, type SupabaseAuthSession, type SupabaseAuthUser } from "./supabase-auth";
+import { createSupabasePkcePair, createSupabaseOAuthUrl, executeSupabaseAuth, type SupabaseAuthSession, type SupabaseAuthUser } from "./supabase-auth";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const MAX_SOURCE_BYTES = 2 * 1024 * 1024;
@@ -39,7 +40,10 @@ const MAX_SECRET_FILE_BYTES = 96 * 1024;
 const MAX_SECRET_VAULT_BYTES = MAX_SECRET_FILE_BYTES;
 const INTERNAL_AUTH_SESSION = "Z_INTERNAL_SUPABASE_AUTH_SESSION";
 const INTERNAL_AUTH_USER = "Z_INTERNAL_SUPABASE_AUTH_USER";
-const visibleSecretNames = (secrets: ProjectSecrets) => Object.keys(secrets).filter(name => name !== INTERNAL_AUTH_SESSION && name !== INTERNAL_AUTH_USER).sort();
+const INTERNAL_AUTH_PENDING = "Z_INTERNAL_SUPABASE_AUTH_PENDING";
+const AUTH_CALLBACK_SCHEME = "zstudio";
+let queuedAuthCallback: string | null = null;
+const visibleSecretNames = (secrets: ProjectSecrets) => Object.keys(secrets).filter(name => name !== INTERNAL_AUTH_SESSION && name !== INTERNAL_AUTH_USER && name !== INTERNAL_AUTH_PENDING).sort();
 type ProjectSecrets = Record<string, string>;
 
 async function assertSecureSecretStorage(): Promise<void> {
@@ -166,7 +170,24 @@ function createWindow() {
   else void win.loadFile(join(here, "../renderer/index.html"));
 }
 
+const hasSingleInstanceLock = app.requestSingleInstanceLock();
+if (!hasSingleInstanceLock) app.quit();
+else {
+  app.on("second-instance", (_event, commandLine) => {
+    const deepLink = commandLine.find(argument => argument.startsWith(AUTH_CALLBACK_SCHEME + "://"));
+    if (deepLink) void receiveSupabaseDeepLink(deepLink);
+    if (win && !win.isDestroyed()) { if (win.isMinimized()) win.restore(); win.focus(); }
+  });
+  app.on("open-url", (event, url) => {
+    event.preventDefault();
+    void receiveSupabaseDeepLink(url);
+  });
+}
 app.whenReady().then(() => {
+  if (!hasSingleInstanceLock) return;
+  if (process.env.ELECTRON_RENDERER_URL && process.platform === "win32") {
+    app.setAsDefaultProtocolClient(AUTH_CALLBACK_SCHEME, process.execPath, [resolve(process.argv[1] ?? ".")]);
+  } else app.setAsDefaultProtocolClient(AUTH_CALLBACK_SCHEME);
   session.defaultSession.setPermissionRequestHandler((_webContents, _permission, callback) => callback(false));
   session.defaultSession.setPermissionCheckHandler(() => false);
   session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
@@ -313,6 +334,91 @@ ipcMain.handle("z:delete-project-file", async (event, payload: unknown) => {
   return { name: name + ".z" };
 });
 
+type PendingAuthFlow = { flowId: string; verifier: string; kind: "oauth" | "signup"; createdAt: number };
+function makeAuthCallbackUrl(flowId: string): string {
+  const callback = new URL("zstudio://auth/callback");
+  callback.searchParams.set("flow", flowId);
+  return callback.toString();
+}
+function currentProjectRoot(): string | null {
+  if (!win || win.isDestroyed()) return null;
+  return projectDocuments.get(win.webContents.id)?.root ?? null;
+}
+function notifyAuthCallback(result: { ok: boolean; message: string }): void {
+  if (win && !win.isDestroyed() && !win.webContents.isDestroyed()) {
+    win.webContents.send("z:supabase-auth-callback", result);
+  }
+}
+async function completeSupabaseAuthCallback(root: string, callbackValue: string): Promise<{ ok: boolean; message: string }> {
+  if (callbackValue.length > 8192) throw new Error("Supabase callback URL exceeds its safety limit.");
+  const callback = new URL(callbackValue);
+  if (callback.protocol !== AUTH_CALLBACK_SCHEME + ":" || callback.hostname !== "auth" || callback.pathname !== "/callback" ||
+      callback.username || callback.password || callback.port || callback.hash) throw new Error("Unrecognized Z Studio authentication callback.");
+  const flowValues = callback.searchParams.getAll("flow");
+  if (flowValues.length !== 1 || !/^[A-Za-z0-9_-]{20,40}$/.test(flowValues[0])) throw new Error("Authentication callback is missing its flow identifier.");
+  const secrets = await readProjectSecrets({ root });
+  let pending: PendingAuthFlow;
+  try {
+    const value: unknown = JSON.parse(secrets[INTERNAL_AUTH_PENDING] ?? "null");
+    if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error();
+    const item = value as Record<string, unknown>;
+    if (typeof item.flowId !== "string" || typeof item.verifier !== "string" ||
+        (item.kind !== "oauth" && item.kind !== "signup") || typeof item.createdAt !== "number" ||
+        !/^[A-Za-z0-9_-]{20,40}$/.test(item.flowId) || !/^[A-Za-z0-9_-]{43,128}$/.test(item.verifier)) throw new Error();
+    pending = { flowId: item.flowId, verifier: item.verifier, kind: item.kind, createdAt: item.createdAt };
+  } catch { throw new Error("No valid encrypted PKCE flow is waiting for this callback. Start sign-in again."); }
+  if (pending.flowId !== flowValues[0]) throw new Error("This authentication callback does not match the pending sign-in request.");
+  const maxAge = pending.kind === "signup" ? 48 * 60 * 60 * 1000 : 10 * 60 * 1000;
+  if (Date.now() - pending.createdAt > maxAge || pending.createdAt > Date.now() + 60_000) {
+    delete secrets[INTERNAL_AUTH_PENDING];
+    await writeProjectSecrets(root, secrets);
+    throw new Error("This authentication request expired. Start sign-in again.");
+  }
+  const errors = callback.searchParams.getAll("error");
+  const descriptions = callback.searchParams.getAll("error_description");
+  if (errors.length > 1 || descriptions.length > 1) throw new Error("Invalid authentication callback parameters.");
+  if (errors.length) {
+    delete secrets[INTERNAL_AUTH_PENDING];
+    await writeProjectSecrets(root, secrets);
+    const reason = descriptions[0] ? descriptions[0].replace(/[\\u0000-\\u001f\\u007f]/g, "").slice(0, 180) : errors[0].slice(0, 80);
+    return { ok: false, message: "Authentication was not completed: " + reason };
+  }
+  const codes = callback.searchParams.getAll("code");
+  if (codes.length !== 1 || codes[0].length < 8 || codes[0].length > 2048) throw new Error("Authentication callback has no valid one-time authorization code.");
+  const result = await executeSupabaseAuth(secrets, "exchangeCode", { code: codes[0], verifier: pending.verifier });
+  if (!result.session || !result.user) throw new Error("Supabase did not return a complete authenticated session.");
+  secrets[INTERNAL_AUTH_SESSION] = JSON.stringify(result.session);
+  secrets[INTERNAL_AUTH_USER] = JSON.stringify(result.user);
+  delete secrets[INTERNAL_AUTH_PENDING];
+  await writeProjectSecrets(root, secrets);
+  return { ok: true, message: "Authentication completed. Your encrypted session is ready in Z Studio." };
+}
+async function receiveSupabaseDeepLink(value: string): Promise<void> {
+  if (!value.startsWith(AUTH_CALLBACK_SCHEME + "://")) return;
+  const root = currentProjectRoot();
+  if (!root) { queuedAuthCallback = value; if (win && !win.isDestroyed()) win.focus(); return; }
+  try {
+    const result = await completeSupabaseAuthCallback(root, value);
+    notifyAuthCallback(result);
+  } catch (error) {
+    notifyAuthCallback({ ok: false, message: error instanceof Error ? error.message : "Supabase callback failed." });
+  }
+}
+async function startSupabaseOAuth(root: string, secrets: ProjectSecrets, provider: string): Promise<void> {
+  const pair = createSupabasePkcePair();
+  const flowId = randomBytes(18).toString("base64url");
+  const callback = makeAuthCallbackUrl(flowId);
+  const authUrl = createSupabaseOAuthUrl(secrets, provider, callback, pair.challenge);
+  secrets[INTERNAL_AUTH_PENDING] = JSON.stringify({ flowId, verifier: pair.verifier, kind: "oauth", createdAt: Date.now() } satisfies PendingAuthFlow);
+  await writeProjectSecrets(root, secrets);
+  try { await shell.openExternal(authUrl); }
+  catch (error) {
+    delete secrets[INTERNAL_AUTH_PENDING];
+    await writeProjectSecrets(root, secrets);
+    throw error;
+  }
+}
+
 async function loadSavedSupabaseSession(root: string, secrets: ProjectSecrets): Promise<{ session: SupabaseAuthSession | null; user: SupabaseAuthUser | null }> {
   let session: SupabaseAuthSession | null = null;
   let user: SupabaseAuthUser | null = null;
@@ -378,10 +484,28 @@ ipcMain.handle("z:secrets-delete", async (event, payload: unknown) => {
   delete secrets[name]; await writeProjectSecrets(root, secrets);
   return { deleted: true, names: visibleSecretNames(secrets) };
 });
+ipcMain.handle("z:supabase-auth-oauth", async (event, payload: unknown) => {
+  trustedFrame(event);
+  if (!payload || typeof payload !== "object" || !("provider" in payload) || typeof (payload as {provider:unknown}).provider !== "string") throw new Error("Invalid OAuth provider request.");
+  const { project, root } = await getProjectForSecrets(event);
+  const secrets = await readProjectSecrets(project);
+  await startSupabaseOAuth(root, secrets, (payload as {provider:string}).provider);
+  return { opened: true };
+});
+ipcMain.handle("z:supabase-auth-callback-pending", async event => {
+  trustedFrame(event);
+  const { project, root } = await getProjectForSecrets(event);
+  if (queuedAuthCallback) {
+    const queued = queuedAuthCallback; queuedAuthCallback = null;
+    const result = await completeSupabaseAuthCallback(root, queued);
+    notifyAuthCallback(result);
+  }
+  return publicAuthState(await loadSavedSupabaseSession(root, await readProjectSecrets(project)));
+});
 ipcMain.handle("z:supabase-auth-state", async event => {
   trustedFrame(event);
   const { project, root } = await getProjectForSecrets(event);
-  return publicAuthState(await loadSavedSupabaseSession(root, await readProjectSecrets(project)));
+  if (queuedAuthCallback) { const queued = queuedAuthCallback; queuedAuthCallback = null; try { notifyAuthCallback(await completeSupabaseAuthCallback(root, queued)); } catch (error) { notifyAuthCallback({ ok: false, message: error instanceof Error ? error.message : "Supabase callback failed." }); } }\n  return publicAuthState(await loadSavedSupabaseSession(root, await readProjectSecrets(project)));
 });
 ipcMain.handle("z:supabase-auth-sign-in", async (event, payload: unknown) => {
   trustedFrame(event);
@@ -397,9 +521,25 @@ ipcMain.handle("z:supabase-auth-sign-up", async (event, payload: unknown) => {
   trustedFrame(event);
   const { project, root } = await getProjectForSecrets(event);
   const secrets = await readProjectSecrets(project);
-  const result = await executeSupabaseAuth(secrets, "signUp", payload);
-  if (result.session && result.user) { secrets[INTERNAL_AUTH_SESSION] = JSON.stringify(result.session); secrets[INTERNAL_AUTH_USER] = JSON.stringify(result.user); }
-  else { delete secrets[INTERNAL_AUTH_SESSION]; delete secrets[INTERNAL_AUTH_USER]; }
+  if (!payload || typeof payload !== "object" || !("email" in payload) || !("password" in payload)) throw new Error("Invalid Supabase signup request.");
+  const credentials = payload as { email: unknown; password: unknown };
+  const pair = createSupabasePkcePair();
+  const flowId = randomBytes(18).toString("base64url");
+  const redirectTo = makeAuthCallbackUrl(flowId);
+  secrets[INTERNAL_AUTH_PENDING] = JSON.stringify({ flowId, verifier: pair.verifier, kind: "signup", createdAt: Date.now() } satisfies PendingAuthFlow);
+  await writeProjectSecrets(root, secrets);
+  let result;
+  try {
+    result = await executeSupabaseAuth(secrets, "signUp", { email: credentials.email, password: credentials.password, codeChallenge: pair.challenge, redirectTo });
+  } catch (error) {
+    delete secrets[INTERNAL_AUTH_PENDING];
+    await writeProjectSecrets(root, secrets);
+    throw error;
+  }
+  if (result.session && result.user) {
+    secrets[INTERNAL_AUTH_SESSION] = JSON.stringify(result.session); secrets[INTERNAL_AUTH_USER] = JSON.stringify(result.user);
+    delete secrets[INTERNAL_AUTH_PENDING];
+  }
   await writeProjectSecrets(root, secrets);
   return { ...publicAuthState(result), needsEmailConfirmation: result.needsEmailConfirmation };
 });
