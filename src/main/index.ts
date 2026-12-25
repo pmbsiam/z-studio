@@ -1,8 +1,9 @@
-import { app, BrowserWindow, clipboard, dialog, ipcMain, session } from "electron";
-import { lstat, open, realpath, rename, rm, writeFile } from "node:fs/promises";
+import { app, BrowserWindow, clipboard, dialog, ipcMain, safeStorage, session } from "electron";
+import { lstat, open, readFile, realpath, rename, rm, writeFile } from "node:fs/promises";
 import { basename, dirname, extname, join, relative, resolve, sep, isAbsolute } from "node:path";
 import { loadZProject } from "../compiler/node";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { executeSupabaseQuery } from "./supabase-rest";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const MAX_SOURCE_BYTES = 2 * 1024 * 1024;
@@ -30,6 +31,82 @@ function senderWindow(event: Electron.IpcMainInvokeEvent): BrowserWindow {
   if (!parent || parent.isDestroyed()) throw new Error("Application window is unavailable.");
   return parent;
 }
+const MAX_SECRET_VALUE_BYTES = 8192;
+const MAX_SECRET_VAULT_BYTES = 64 * 1024;
+type ProjectSecrets = Record<string, string>;
+
+function assertSecureSecretStorage(): void {
+  if (!safeStorage.isEncryptionAvailable()) throw new Error("OS-backed secret encryption is unavailable; secrets.z will not be written in plaintext.");
+  const backend = safeStorage.getSelectedStorageBackend();
+  if (backend === "basic_text" || backend === "unknown") {
+    throw new Error("The operating-system credential backend is not secure enough for secrets.z.");
+  }
+}
+
+function assertSecretName(name: unknown): asserts name is string {
+  if (typeof name !== "string" || !/^[A-Z][A-Z0-9_]{0,63}$/.test(name)) {
+    throw new Error("Secret names must use uppercase letters, digits and underscores.");
+  }
+}
+
+async function getProjectForSecrets(event: Electron.IpcMainInvokeEvent) {
+  const project = projectDocuments.get(event.sender.id);
+  if (!project) throw new Error("Open a Z project before managing secrets.");
+  const root = await realpath(project.root);
+  if (root !== project.root) throw new Error("Project root changed; reopen it before accessing secrets.");
+  return { project, root, path: join(root, "secrets.z") };
+}
+
+async function readProjectSecrets(project: { root: string }): Promise<ProjectSecrets> {
+  assertSecureSecretStorage();
+  const root = await realpath(project.root);
+  if (root !== project.root) throw new Error("Project root changed; refusing to read secrets.");
+  const path = join(root, "secrets.z");
+  let info: Awaited<ReturnType<typeof lstat>>;
+  try { info = await lstat(path); }
+  catch (error) { if ((error as NodeJS.ErrnoException).code === "ENOENT") return Object.create(null) as ProjectSecrets; throw error; }
+  if (!info.isFile() || info.isSymbolicLink() || info.size > MAX_SECRET_VAULT_BYTES || await realpath(path) !== path) {
+    throw new Error("secrets.z must be a regular encrypted vault file inside the project root.");
+  }
+  const envelope = JSON.parse(await readFile(path, "utf8")) as { format?: unknown; ciphertext?: unknown };
+  if (envelope.format !== "z-secret-v1" || typeof envelope.ciphertext !== "string" || envelope.ciphertext.length > MAX_SECRET_VAULT_BYTES) {
+    throw new Error("secrets.z has an unsupported or invalid encrypted vault format.");
+  }
+  let decoded: unknown;
+  try { decoded = JSON.parse(safeStorage.decryptString(Buffer.from(envelope.ciphertext, "base64"))); }
+  catch { throw new Error("secrets.z could not be decrypted on this operating-system account."); }
+  if (!decoded || typeof decoded !== "object" || Array.isArray(decoded)) throw new Error("Decrypted secrets vault has an invalid structure.");
+  const secrets: ProjectSecrets = Object.create(null) as ProjectSecrets;
+  for (const [name, value] of Object.entries(decoded)) {
+    assertSecretName(name);
+    if (typeof value !== "string" || Buffer.byteLength(value, "utf8") > MAX_SECRET_VALUE_BYTES) throw new Error("Encrypted vault contains an invalid secret entry.");
+    secrets[name] = value;
+  }
+  return secrets;
+}
+
+async function writeProjectSecrets(root: string, secrets: ProjectSecrets): Promise<void> {
+  assertSecureSecretStorage();
+  if (await realpath(root) !== root) throw new Error("Project root changed; refusing to write secrets.");
+  const path = join(root, "secrets.z");
+  try {
+    const existing = await lstat(path);
+    if (!existing.isFile() || existing.isSymbolicLink() || await realpath(path) !== path) throw new Error("Refusing to replace a non-regular secrets.z file.");
+  } catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error; }
+  const plaintext = JSON.stringify(secrets);
+  if (Buffer.byteLength(plaintext, "utf8") > MAX_SECRET_VAULT_BYTES) throw new Error("Secret vault exceeds the 64 KiB limit.");
+  const ciphertext = safeStorage.encryptString(plaintext).toString("base64");
+  const envelope = JSON.stringify({ format: "z-secret-v1", ciphertext });
+  const temporary = join(root, `.secrets.z.${process.pid}.${Date.now()}.tmp`);
+  try {
+    await writeFile(temporary, envelope, { encoding: "utf8", flag: "wx", mode: 0o600 });
+    await rename(temporary, path);
+  } catch (error) {
+    await rm(temporary, { force: true }).catch(() => undefined);
+    throw error;
+  }
+}
+
 function assertZFile(path: string): void {
   if (extname(path).toLowerCase() !== ".z") throw new Error("Only .z source files are allowed.");
   const name = basename(path).toLowerCase();
@@ -208,6 +285,43 @@ ipcMain.handle("z:delete-project-file", async (event, payload: unknown) => {
   await rm(target);
   project.files.delete(name);
   return { name: name + ".z" };
+});
+
+ipcMain.handle("z:secrets-list", async event => {
+  trustedFrame(event);
+  const { project } = await getProjectForSecrets(event);
+  return Object.keys(await readProjectSecrets(project)).sort();
+});
+ipcMain.handle("z:secrets-set", async (event, payload: unknown) => {
+  trustedFrame(event);
+  if (!payload || typeof payload !== "object" || !("name" in payload) || !("value" in payload)) throw new Error("Invalid secret update request.");
+  const { name, value } = payload as { name: unknown; value: unknown };
+  assertSecretName(name);
+  if (typeof value !== "string" || value.length === 0 || Buffer.byteLength(value, "utf8") > MAX_SECRET_VALUE_BYTES) throw new Error("Secret values must be non-empty and no larger than 8 KiB.");
+  const { project, root } = await getProjectForSecrets(event);
+  const secrets = await readProjectSecrets(project);
+  secrets[name] = value;
+  await writeProjectSecrets(root, secrets);
+  return { saved: true, names: Object.keys(secrets).sort() };
+});
+ipcMain.handle("z:secrets-delete", async (event, payload: unknown) => {
+  trustedFrame(event);
+  if (!payload || typeof payload !== "object" || !("name" in payload)) throw new Error("Invalid secret deletion request.");
+  const name = (payload as { name: unknown }).name;
+  assertSecretName(name);
+  const { project, root } = await getProjectForSecrets(event);
+  const secrets = await readProjectSecrets(project);
+  if (!Object.hasOwn(secrets, name)) return { deleted: false, names: Object.keys(secrets).sort() };
+  delete secrets[name];
+  await writeProjectSecrets(root, secrets);
+  return { deleted: true, names: Object.keys(secrets).sort() };
+});
+ipcMain.handle("z:supabase-query", async (event, payload: unknown) => {
+  trustedFrame(event);
+  const { project } = await getProjectForSecrets(event);
+  const secrets = await readProjectSecrets(project);
+  const controller = new AbortController();
+  return executeSupabaseQuery(secrets, payload, controller.signal);
 });
 
 ipcMain.handle("z:clipboard-write", (event, payload: unknown) => {
