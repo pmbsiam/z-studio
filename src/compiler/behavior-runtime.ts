@@ -90,7 +90,7 @@ export function createZBehaviorRuntime(
           }
           return Object.freeze({ kind: "set state", key: step.key, value: step.value });
         case "navigate":
-          if (typeof step.page !== "string" || !NAME.test(step.page)) throw new ZBehaviorConfigurationError("Invalid navigation step.");
+          if (typeof step.page !== "string" || !NAME.test(step.page) || step.page.toLowerCase() === "secrets") throw new ZBehaviorConfigurationError("Invalid or prohibited navigation step.");
           return Object.freeze({ kind: "navigate", page: step.page });
         case "wait":
           if (!Number.isInteger(step.milliseconds) || step.milliseconds < 0 || step.milliseconds > maxWait) {
@@ -160,7 +160,9 @@ export function createZBehaviorRuntime(
           await abortableWait(step.milliseconds, signal);
           break;
         case "call capability": {
-          const capability = adapters.capabilities?.[step.capability];
+          const capability = adapters.capabilities && Object.hasOwn(adapters.capabilities, step.capability)
+            ? adapters.capabilities[step.capability]
+            : undefined;
           if (typeof capability !== "function") throw new Error("required capability is not registered");
           try { await capability(step.input, signal); } catch { throw new Error("trusted capability adapter failed"); }
           break;
