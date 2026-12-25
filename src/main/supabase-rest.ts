@@ -73,11 +73,14 @@ function validateInput(input: unknown): SupabaseQueryInput {
       columns.some(column => typeof column !== "string" || !IDENTIFIER.test(column)))) {
     throw new Error("Supabase columns must be a list of safe column identifiers.");
   }
-  if (operation !== "select" && columns !== undefined) throw new Error("Columns projection is supported only for select.");\n  if (operation === "insert" && Object.keys(filters).length > 0) throw new Error("Insert does not accept filters.");\n  const values = input.values;
+  if (operation !== "select" && columns !== undefined) throw new Error("Columns projection is supported only for select.");
+  if (operation === "insert" && Object.keys(filters).length > 0) throw new Error("Insert does not accept filters.");
+  const values = input.values;
   if ((operation === "insert" || operation === "update") && (!isPlainRecord(values) || Object.keys(values).length === 0)) {
     throw new Error("Supabase insert and update require a non-empty values object.");
   }
-  if (values !== undefined && !isPlainRecord(values)) throw new Error("Supabase values must be a JSON object.");\n  if ((operation === "select" || operation === "delete") && values !== undefined) throw new Error("This Supabase operation does not accept values.");
+  if (values !== undefined && !isPlainRecord(values)) throw new Error("Supabase values must be a JSON object.");
+  if ((operation === "select" || operation === "delete") && values !== undefined) throw new Error("This Supabase operation does not accept values.");
   if (values !== undefined && Buffer.byteLength(JSON.stringify(values), "utf8") > MAX_BODY_BYTES) {
     throw new Error("Supabase request body exceeds 64 KiB.");
   }
