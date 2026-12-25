@@ -1,10 +1,10 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { parseZSource } = require("../.test-dist/parser.js");
-const { analyzeZDocument } = require("../.test-dist/semantic.js");
-const { loadZProject } = require("../.test-dist/project-resolver.js");
-const { createZBehaviorRuntime, ZBehaviorConfigurationError } = require("../.test-dist/behavior-runtime.js");
-const { lowerZBehavior } = require("../.test-dist/behavior-lowering.js");
+const { parseZSource } = require("../.test-dist/compiler/parser.js");
+const { analyzeZDocument } = require("../.test-dist/compiler/semantic.js");
+const { loadZProject } = require("../.test-dist/compiler/project-resolver.js");
+const { createZBehaviorRuntime, ZBehaviorConfigurationError } = require("../.test-dist/compiler/behavior-runtime.js");
+const { lowerZBehavior } = require("../.test-dist/compiler/behavior-lowering.js");
 const { executeSupabaseQuery, validateSupabaseProjectUrl } = require("../.test-dist/main/supabase-rest.js");
 const fs = require("node:fs/promises");
 const os = require("node:os");
