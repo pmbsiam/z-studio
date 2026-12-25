@@ -1,11 +1,13 @@
 import { app, BrowserWindow, dialog, ipcMain, session } from "electron";
-import { lstat, open, rename, rm, writeFile } from "node:fs/promises";
-import { basename, dirname, extname, join } from "node:path";
+import { lstat, open, realpath, rename, rm, writeFile } from "node:fs/promises";
+import { basename, dirname, extname, join, relative, resolve, sep, isAbsolute } from "node:path";
+import { loadZProject } from "../compiler/node";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const MAX_SOURCE_BYTES = 2 * 1024 * 1024;
 const openDocuments = new Map<number, string>();
+const projectDocuments = new Map<number, { root: string; files: Map<string, string> }>();
 let win: BrowserWindow | null = null;
 
 function trustedFrame(event: Electron.IpcMainInvokeEvent): void {
@@ -78,12 +80,13 @@ app.whenReady().then(() => {
   createWindow();
   app.on("activate", () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
 });
-app.on("web-contents-created", (_event, contents) => contents.on("destroyed", () => openDocuments.delete(contents.id)));
+app.on("web-contents-created", (_event, contents) => contents.on("destroyed", () => { openDocuments.delete(contents.id); projectDocuments.delete(contents.id); }));
 app.on("window-all-closed", () => { if (process.platform !== "darwin") app.quit(); });
 
 ipcMain.handle("z:new", event => {
   trustedFrame(event);
   openDocuments.delete(event.sender.id);
+  projectDocuments.delete(event.sender.id);
   return true;
 });
 ipcMain.handle("z:open", async event => {
@@ -110,6 +113,42 @@ ipcMain.handle("z:open", async event => {
     openDocuments.set(event.sender.id, path);
     return { name: basename(path), content: buffer.subarray(0, bytesRead).toString("utf8") };
   } finally { await handle.close(); }
+});
+ipcMain.handle("z:open-project", async event => {
+  trustedFrame(event);
+  const picked = await dialog.showOpenDialog(senderWindow(event), { properties: ["openDirectory"] });
+  if (picked.canceled || !picked.filePaths[0]) return null;
+  const project = await loadZProject(picked.filePaths[0], "index");
+  const filePaths = new Map<string, string>();
+  const files = [...project.files.values()].map(file => { filePaths.set(file.name, file.absolutePath); return { name: file.name, content: file.source }; });
+  projectDocuments.set(event.sender.id, { root: project.root, files: filePaths });
+  openDocuments.delete(event.sender.id);
+  return { entry: project.entry, files, diagnostics: project.diagnostics, ok: project.ok };
+});
+
+ipcMain.handle("z:save-project-file", async (event, payload: unknown) => {
+  trustedFrame(event);
+  if (!payload || typeof payload !== "object" || !("name" in payload) || !("content" in payload)) throw new Error("Invalid project save request.");
+  const { name, content } = payload as { name: unknown; content: unknown };
+  if (typeof name !== "string" || !/^[A-Za-z][A-Za-z0-9]*$/.test(name) || name.toLowerCase() === "secrets") throw new Error("Invalid or prohibited project page name.");
+  assertSourceContent(content);
+  const project = projectDocuments.get(event.sender.id);
+  const targetPath = project?.files.get(name);
+  if (!project || !targetPath) throw new Error("The requested page is not part of the currently loaded project.");
+  const root = resolve(project.root);
+  const target = resolve(targetPath);
+  const rel = relative(root, target);
+  if (rel === "" || rel.startsWith("..") || isAbsolute(rel) || rel.split(sep).includes("..")) throw new Error("Project page escaped the selected project root.");
+  const info = await lstat(target);
+  if (!info.isFile() || info.isSymbolicLink() || await realpath(target) !== target) throw new Error("Project page changed or became a symbolic link; refusing to save.");
+  const temporaryPath = join(dirname(target), `.${basename(target)}.${process.pid}.${Date.now()}.tmp`);
+  try {
+    await writeFile(temporaryPath, content, { encoding: "utf8", flag: "wx", mode: 0o600 });
+    const latest = await lstat(target);
+    if (!latest.isFile() || latest.isSymbolicLink() || latest.dev !== info.dev || latest.ino !== info.ino) throw new Error("Project page changed during save; refusing replacement.");
+    await rename(temporaryPath, target);
+  } catch (error) { await rm(temporaryPath, { force: true }).catch(() => undefined); throw error; }
+  return { name: basename(target) };
 });
 ipcMain.handle("z:save", async (event, payload: unknown) => {
   trustedFrame(event);
