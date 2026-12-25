@@ -296,6 +296,8 @@ A universal permission manifest may describe supported capabilities, but each ge
 
 ## 12. Features not defined by this draft
 
+**Author decision (2026-12-25):** Z will use a native, Z-defined function and behavior syntax. JavaScript will not be embedded as the language's function syntax and developers will not need to write JavaScript to define Z behavior. The compiler/runtime may use JavaScript internally for web output where appropriate, but that is an implementation detail; it must preserve Z's own language semantics. The function grammar, execution model, data model and standard library must be designed as Z-native features before implementation.
+
 The following must not be guessed by the compiler team:
 - Conditional statements and branching syntax.
 - Loops and iteration syntax.
@@ -312,6 +314,7 @@ These are specification gaps, not permission to invent syntax. The author may de
 
 ## 13. Decisions required before grammar freeze
 
+| ZSPEC-18 | **Resolved:** Z uses native Z syntax for functions and behavior; JavaScript is not embedded as the author-facing function language. Runtime implementation may use JavaScript internally without exposing it as Z syntax. | Decision recorded 2026-12-25. |
 | ZSPEC-17 | **Partially resolved:** each child follows tag → its properties → its JavaScript-like functions/events → next sibling child. JavaScript-like behavior is a core, equally important language layer. Exact function/event grammar, execution model and interoperability remain open. | Decision recorded 2026-12-25. |
 | ZSPEC-16 | **Resolved:** property order is fully flexible; distinct properties do not depend on one another's position. Repeated identical properties still follow last-declaration-wins. | Decision recorded 2026-12-25. |
 | ZSPEC-15 | **Resolved:** repeated declarations of the same property on one element use the last declaration in source order. | Decision recorded 2026-12-25. |
