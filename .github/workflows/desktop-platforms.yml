@@ -39,6 +39,7 @@ jobs:
             target: macOS
             script: dist:mac
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - name: Set up Node.js
