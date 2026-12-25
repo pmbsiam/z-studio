@@ -250,9 +250,20 @@ sending data...
 
 The `value` example above is a placeholder, not a final approved credential-reference syntax. The format attribute describes the data/file format; it does not by itself define transport encoding, MIME negotiation or storage behavior.
 
+### Environment and secret file
+
+**Author decision (2026-12-25):** Environment secrets/configuration are to be kept in a separate environment file named `secrets.z`, rather than written directly into ordinary page source such as `index.z`.
+
+Security and packaging requirements:
+- `secrets.z` is a private environment/configuration file and must be excluded from Git commits by default (for example, through the repository's ignore rules).
+- It must never be included in a public web ZIP, browser-delivered JavaScript, APK/AAB, or other client-distributed build when it contains private credentials.
+- Private service credentials (including Firebase administrative/service-account credentials, service-role keys, OAuth client secrets, signing keys and passwords) must be used only in a trusted backend or secure runtime boundary. A client app cannot safely conceal a secret merely because it came from `secrets.z`.
+- Public client configuration may be supplied to a client build only when the provider explicitly documents it as public and its access is protected by provider-side rules.
+- The exact syntax for declaring entries in `secrets.z` and referencing them from Z source remains to be approved. Do not invent that grammar.
+
 ### Security constraint
 
-Z Studio must not allow private provider secrets, service-role keys, OAuth client secrets, signing keys or passwords to be shipped inside source code, web bundles or APK/AAB files. The final language design must distinguish public configuration from secret credentials held in a secure vault or trusted backend. The author-facing syntax for secure credential references is not yet approved; do not invent it.
+Z Studio must distinguish public configuration from private credentials. It must prevent private secrets from being shipped inside source code, web bundles or APK/AAB files. The secure storage and runtime resolution design must respect the environment-file rules above.
 
 ### Protocol scope
 
@@ -343,7 +354,8 @@ These are specification gaps, not permission to invent syntax. The author may de
 
 | ZSPEC-18 | **Clarified:** Z uses native Z behavior syntax, not embedded JavaScript. The author-facing concepts are `work`, `task`, `action` and `activity`; do not substitute a `function` keyword for these concepts. | Decision recorded 2026-12-25. |
 | ZSPEC-19 | **Resolved at concept level:** `work` assigns work to an element; `task` defines a specific task; `action` declares the workflow; `activity` declares the trigger/event (for example, `on click`, `on pointer touch`). Exact grammar and execution semantics remain open. | Decision recorded 2026-12-25. |
-| ZSPEC-20 | **Resolved at attribute level:** data receiving/transferring uses `api service`, `value` and `format`. Examples of formats include `.json`, `.mp3`, `.mp4`, `.jpeg` and `.png`. Exact value typing and secure credential-reference syntax remain open. | Decision recorded 2026-12-25. |
+| ZSPEC-20 | **Resolved at attribute level:** data receiving/transferring uses `api service`, `value` and `format`. Examples of formats include `.json`, `.mp3`, `.mp4`, `.jpeg` and `.png`. Exact value typing remains open. | Decision recorded 2026-12-25. |
+| ZSPEC-21 | **Resolved at file-policy level:** environment secrets/configuration belong in a separate `secrets.z` file. It is private, ignored by version control by default, and must not be shipped in client builds; private credentials must remain in a trusted backend/secure runtime. Entry and reference syntax remain open. | Decision recorded 2026-12-25. |
 | ZSPEC-17 | **Partially resolved:** each child follows tag → its properties → its JavaScript-like functions/events → next sibling child. JavaScript-like behavior is a core, equally important language layer. Exact function/event grammar, execution model and interoperability remain open. | Decision recorded 2026-12-25. |
 | ZSPEC-16 | **Resolved:** property order is fully flexible; distinct properties do not depend on one another's position. Repeated identical properties still follow last-declaration-wins. | Decision recorded 2026-12-25. |
 | ZSPEC-15 | **Resolved:** repeated declarations of the same property on one element use the last declaration in source order. | Decision recorded 2026-12-25. |
