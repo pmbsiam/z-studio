@@ -89,7 +89,7 @@ The author-defined syntax is based on four special characters:
 
 ### 6.1 Property and value
 
-**Author clarification (2026-12-25):** The order of code categories inside an element follows this structure: (1) the main/parent tag, (2) its child element tag(s), (3) the properties belonging to each element, and then (4) JavaScript-like function or event declarations belonging to that element. In short: tag → element → that element's properties → its functions/events. Property order remains flexible within the property section: distinct properties do not depend on one another's order, and repeated declarations of the same property still use the last declaration. The exact function/event grammar and how multiple sibling elements and their blocks are arranged remain to be specified; this rule does not authorize inventing that syntax.
+**Author clarification (2026-12-25):** Each element's code must be grouped in this order: (1) the main/parent tag establishes its scope; (2) a child element tag begins that child; (3) all properties belonging to that child are written; (4) that same child's JavaScript-like functions/events are written after its properties; then the next sibling child element may begin. In short, for each child: tag → properties → functions/events → next sibling. A child element's functions/events must not be placed before its properties or after the next sibling has begun. Property order remains flexible within the property section: distinct properties do not depend on one another's order, and repeated declarations of the same property still use the last declaration. JavaScript-like behavior is a core, equally important part of Z alongside UI structure and styling; its exact grammar, execution model and interoperability rules remain to be designed with the author.
 
 **Author decision (2026-12-25):** Property declarations within an element may appear in any order. No property depends on another property's position or declaration order; changing their order must not change the meaning or result of the element. This independence does not override the separate last-declaration-wins rule when the exact same property is repeated on the same element.
 
@@ -312,7 +312,7 @@ These are specification gaps, not permission to invent syntax. The author may de
 
 ## 13. Decisions required before grammar freeze
 
-| ZSPEC-17 | **Partially resolved:** code categories follow main/parent tag → child element tag(s) → each element's properties → that element's JavaScript-like functions/events. Exact function/event syntax and sibling-block arrangement remain open. | Decision recorded 2026-12-25. |
+| ZSPEC-17 | **Partially resolved:** each child follows tag → its properties → its JavaScript-like functions/events → next sibling child. JavaScript-like behavior is a core, equally important language layer. Exact function/event grammar, execution model and interoperability remain open. | Decision recorded 2026-12-25. |
 | ZSPEC-16 | **Resolved:** property order is fully flexible; distinct properties do not depend on one another's position. Repeated identical properties still follow last-declaration-wins. | Decision recorded 2026-12-25. |
 | ZSPEC-15 | **Resolved:** repeated declarations of the same property on one element use the last declaration in source order. | Decision recorded 2026-12-25. |
 | ZSPEC-14 | **Resolved:** property values may contain spaces and multiple words; the mandatory final `.` terminates the statement. | Decision recorded 2026-12-25. |
