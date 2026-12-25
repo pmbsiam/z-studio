@@ -1,0 +1,78 @@
+# Z Studio compiler architecture — initial implementation
+
+**Status:** Implemented foundation, not a complete Z compiler. The architecture deliberately separates approved source syntax from internal runtime representation.
+
+## Pipeline
+
+`source.z` → line lexer → structural AST parser → semantic analysis → confined project resolver → future approved behavior-lowering stage → typed behavior runtime.
+
+The editor currently runs the lexer, parser and semantic analyzer on the active file and displays source-located diagnostics. The project resolver is a Node-side API and is covered by tests; it is not yet exposed as a multi-tab project explorer UI.
+
+## Semantic analysis
+
+`analyzeZDocument(document)` currently:
+- Builds a case-sensitive element symbol table.
+- Builds per-element effective-property maps in source order, so the last declaration of the same property wins.
+- Collects `file:#identifier` page dependencies, including declarations at the document root.
+- Validates approved position values and basic width/height numeric values and units.
+- Rejects empty `act as`, `act changer` and `error` declarations.
+- Reports source-located diagnostics without executing source values.
+
+This is an initial semantic pass. Full type inference, expression checking, data-flow analysis, component scope rules and platform capability analysis remain future work.
+
+## Secure multi-file resolver
+
+`loadZProject(directory, entry = "index")`:
+- Uses `index.z` as the default project entry.
+- Accepts only case-sensitive ASCII page identifiers and appends `.z` itself.
+- Never accepts a source-provided filesystem path.
+- Canonicalizes the selected project root and checks resolved files remain inside it.
+- Rejects symlink pages, file identity changes during open, exact-case mismatches, non-regular files and invalid UTF-8.
+- Refuses `secrets.z` as a page or import.
+- Enforces 2 MiB per source file, 128 reachable files and 32 import levels.
+- Loads only statically declared `file:#name` dependencies; cycles are bounded by the visited-file set.
+- Returns a file map and source-located diagnostics for missing or prohibited references.
+
+The selected project directory is a trusted user choice. The resolver is not a general-purpose filesystem API and does not grant project code arbitrary file access.
+
+## Behavior runtime — internal IR only
+
+The source grammar for behavior declarations is not yet frozen. The runtime therefore accepts a typed internal `ZBehaviorProgram`; it does **not** claim to parse new author-facing Z syntax.
+
+The internal model keeps the author's concepts separate:
+- **work** binds an element ID to one task.
+- **task** selects one action.
+- **action** is an ordered sequence of typed steps.
+- **activity** binds an approved trigger (`click` or `pointer touch`) to the task assigned to that element.
+- **act as** is represented as bounded role metadata.
+- **act changer** is represented as a page transition that runs only after its associated task completes successfully.
+
+Current action steps:
+- `set state` — write a primitive value into runtime-local state.
+- `navigate` — call the trusted host navigation adapter with a page identifier.
+- `wait` — cancellable delay within the configured maximum.
+- `call capability` — call only a capability explicitly registered by the trusted host.
+
+Safety behavior:
+- No `eval`, JavaScript source execution, HTML interpretation, dynamic module loading, arbitrary URL fetching or implicit provider integration.
+- Unknown task/action/capability/trigger references fail closed.
+- Capability lookup uses own properties only; inherited object methods are not capabilities.
+- Host adapter exceptions are redacted in returned runtime errors.
+- Task steps execute sequentially; cancellation uses `AbortSignal`.
+- Defaults: at most 100 steps per action, 30 seconds per wait and 8 concurrent tasks. Hard configuration ceilings are 1,000 steps, 120 seconds and 32 concurrent tasks.
+- Navigation to `secrets` is prohibited.
+- An `act changer` transition is not run after task failure or cancellation.
+
+Host adapters are privileged integration boundaries. A future adapter must independently enforce authentication, authorization, OS permissions, endpoint allowlists, rate limits and cancellation. The runtime does not provide a database, API client, OAuth flow, device permission broker or hardware implementation.
+
+## Current limitations
+
+- No author-facing grammar has been approved for work/task/action/activity blocks; do not write or document the internal TypeScript IR as Z source syntax.
+- The editor does not yet load a whole project into a navigable multi-file workspace.
+- Runtime IR is not yet generated from parsed Z source and is not wired to rendered preview controls.
+- No real database, authentication provider, network integration, browser export backend or Kotlin/Gradle Android backend is implemented by these modules.
+- No production security certification is implied.
+
+## Verification
+
+The Node test suite covers semantic property resolution, invalid semantic values, project dependency loading, missing imports, secret-file rejection, symlink rejection (on platforms where the test can create symlinks), work/task/action/activity execution, trusted capability requirements, cancellation, concurrency limits, act-as role metadata, success-only act-changer navigation and adapter-error redaction.
