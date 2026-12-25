@@ -32,7 +32,9 @@ This Android application is the Z Studio IDE itself, separate from the Z-to-Andr
 - Web, Android Kotlin, Windows, Linux and macOS source-bundle exporters in Build Center
 - Android Keystore encrypted HTTPS API profiles and API health-check
 - Plugin ZIP manifest registry with strict validation and no arbitrary plugin code execution
-- Termux SDK package setup action and integrated Android app-sandbox shell terminal
+- SDK Manager with grouped Termux package installation (core developer tools, JDK/Gradle, Android platform tools)
+- Integrated Android app-process shell with project-root initial working directory
+- Termux RUN_COMMAND hand-off for an interactive NetHunter shell and a guided Rootless installer command
 - Termux RUN_COMMAND hand-off for an interactive NetHunter shell and a guided Rootless installer command
 - Official Kali NetHunter Rootless setup guide
 

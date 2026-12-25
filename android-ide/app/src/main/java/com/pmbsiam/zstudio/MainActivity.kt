@@ -677,8 +677,10 @@ private fun ZStudioApp() {
                     context = context,
                     project = liveProject,
                     onExportTarget = { exportBuildBundle(it) },
-                    onInstallToolchain = {
-                        runTermuxCommand("pkg update -y && pkg install -y git nodejs-lts python clang make cmake openjdk-17 gradle", true)
+                    onInstallPackages = { packages ->
+                        if (packages.isNotEmpty() && packages.all { it.matches(Regex("[a-z0-9+._-]+")) }) {
+                            runTermuxCommand("pkg update -y && pkg install -y " + packages.joinToString(" "), true)
+                        } else status = "Invalid SDK package selection"
                     },
                     onOpenKali = { openTermux() },
                     onImportPlugin = { importPlugin.launch(arrayOf("application/zip", "application/octet-stream")) }
@@ -949,7 +951,7 @@ private fun ProjectFiles(
 private fun TerminalScreen(projectDir: File, onOpenTermux: () -> Unit, onInstallKali: () -> Unit, onOpenKaliGuide: () -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
     var command by remember { mutableStateOf("") }
-    var output by remember { mutableStateOf("Z Studio local shell\nAndroid app sandbox • project directory only\nType help for basic commands.\n") }
+    var output by remember { mutableStateOf("Z Studio local shell\nAndroid app process • project directory as initial working folder\nType help for basic commands.\n") }
     var busy by remember { mutableStateOf(false) }
     var workingDir by remember(projectDir) { mutableStateOf(projectDir.canonicalFile) }
     val scope = rememberCoroutineScope()
@@ -964,7 +966,7 @@ private fun TerminalScreen(projectDir: File, onOpenTermux: () -> Unit, onInstall
             try {
                 val result = withContext(Dispatchers.IO) {
                     when {
-                        raw == "help" -> "Commands: pwd, ls, cd PATH, cat FILE, mkdir NAME, touch FILE, echo TEXT, uname, clear\nThis is Android's restricted app shell, not Kali Linux."
+                        raw == "help" -> "Commands: pwd, ls, cd PATH, cat FILE, mkdir NAME, touch FILE, echo TEXT, uname, clear\nThis is Android's app-process shell, not Kali Linux or a filesystem jail."
                         raw == "clear" -> "__CLEAR__"
                         raw == "pwd" -> workingDir.absolutePath
                         raw == "uname" -> "Android " + android.os.Build.VERSION.RELEASE + " (" + android.os.Build.SUPPORTED_ABIS.firstOrNull().orEmpty() + ")"

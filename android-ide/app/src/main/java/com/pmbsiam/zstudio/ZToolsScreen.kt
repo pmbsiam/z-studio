@@ -30,7 +30,7 @@ fun ZToolsScreen(
     context: Context,
     project: ZMobileProjectResult,
     onExportTarget: (String) -> Unit,
-    onInstallToolchain: () -> Unit,
+    onInstallPackages: (List<String>) -> Unit,
     onOpenKali: () -> Unit,
     onImportPlugin: () -> Unit
 ) {
@@ -99,23 +99,35 @@ fun ZToolsScreen(
             "SDK" -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = 10.dp)) {
                 Text(if (termuxInstalled) "Termux detected" else "Termux not installed",
                     color = if (termuxInstalled) Color(0xFF62D6A5) else Color(0xFFFF7888), fontWeight = FontWeight.SemiBold)
-                Text("Install command-line developer tools into Termux. This does not imply that Android SDK or every platform toolchain is already installed.",
+                Text("Install tool groups into Termux. Each action opens a real Termux package command; installation is not reported as complete before Termux runs it.",
                     color = Color(0xFF929AAF), fontSize = 11.sp)
-                Spacer(Modifier.height(12.dp))
-                Button(onClick = onInstallToolchain, enabled = termuxInstalled, modifier = Modifier.fillMaxWidth()) {
-                    Text("Install Termux developer toolchain")
+                Spacer(Modifier.height(10.dp))
+                val groups = listOf(
+                    Triple("Core developer tools", listOf("git","nodejs-lts","python","clang","make","cmake","ninja"), "Git, Node.js, Python and native build tools."),
+                    Triple("Java and Gradle", listOf("openjdk-17","gradle"), "JDK 17 and Gradle for JVM projects."),
+                    Triple("Android platform tools", listOf("android-tools"), "ADB and Fastboot utilities; this is not the full Android SDK or emulator.")
+                )
+                groups.forEach { group ->
+                    Surface(color = Color(0xFF141824), shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                        Column(Modifier.padding(11.dp)) {
+                            Text(group.first, color = Color(0xFFF1F2FA), fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                            Text(group.third, color = Color(0xFF929AAF), fontSize = 10.sp)
+                            Text(group.second.joinToString(" • "), color = Color(0xFFB7C0D4), fontSize = 10.sp)
+                            Button(onClick = { onInstallPackages(group.second) }, enabled = termuxInstalled,
+                                modifier = Modifier.fillMaxWidth()) { Text("Install package group") }
+                        }
+                    }
                 }
                 OutlinedButton(onClick = onOpenKali, enabled = termuxInstalled, modifier = Modifier.fillMaxWidth()) {
                     Text("Open Kali NetHunter terminal")
                 }
-                Text("Packages requested: git, nodejs-lts, python, clang, make, cmake, openjdk-17 and gradle.",
-                    color = Color(0xFF929AAF), fontSize = 10.sp)
-                Text("Android SDK/build-tools, Windows toolchain and macOS Xcode must be installed in their respective build environments.",
+                Text("The full Android SDK/build-tools and emulator are not bundled or installed by this mobile package manager. Windows EXE, Linux AppImage/DEB and macOS DMG builds must run on their respective host environments.",
                     color = Color(0xFF929AAF), fontSize = 10.sp)
             }
             "Plugins" -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = 10.dp)) {
                 Text("Plugin manifest registry", color = Color(0xFFF1F2FA), fontWeight = FontWeight.SemiBold)
-                Text("Install a ZIP containing root plugin.json with name, version and capabilities. Arbitrary archive code is not extracted or executed; each capability needs a trusted native provider.",
+                Text("Install a ZIP containing only root plugin.json with name, version and capabilities. Plugin code is not executed. The current trusted providers are apiGet and apiRequest; other capability names are declarations only until a native provider is implemented.",
                     color = Color(0xFF929AAF), fontSize = 10.sp)
                 Spacer(Modifier.height(8.dp))
                 Button(onClick = onImportPlugin, modifier = Modifier.fillMaxWidth()) { Text("Install plugin ZIP") }
@@ -138,7 +150,7 @@ fun ZToolsScreen(
             }
             else -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = 10.dp)) {
                 Text("HTTPS API profiles", color = Color(0xFFF1F2FA), fontWeight = FontWeight.SemiBold)
-                Text("API tokens are encrypted with Android Keystore. Test performs an HTTPS GET and displays response status only.",
+                Text("API tokens are encrypted with Android Keystore. HTTPS requests are limited to public DNS hosts, same-origin paths, bounded JSON bodies and responses, with redirects disabled.",
                     color = Color(0xFF929AAF), fontSize = 10.sp)
                 OutlinedTextField(value = apiName, onValueChange = { apiName = it }, singleLine = true,
                     label = { Text("Profile name") }, modifier = Modifier.fillMaxWidth())
