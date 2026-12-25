@@ -96,7 +96,7 @@ div...
 | `Z3004` | Unsupported position value |
 | `Z3005` | Invalid page reference |
 | `Z3006` | Empty role/transition/error declaration |
-| `Z3007` | Element ID declared outside an element |
+| `Z3007` | Element ID declared outside an element |\n| `Z3008` | Unsupported or unsafe act-changer declaration |
 | `Z3010` | Project import depth limit exceeded |
 | `Z3011` | Project file-count limit exceeded |
 | `Z3012` | Attempt to import secrets.z |
@@ -106,6 +106,14 @@ div...
 
 Each diagnostic includes a file, line, column and offset. Credential diagnostics deliberately do not include the suspected secret value.
 
-## 7. Explicitly not defined by this grammar
+## 7. Approved role and page-transition values
+
+The semantic pass recognizes the existing author-defined properties:
+- `act as: input collector and database sender.` — records a bounded role description for the page or element scope.
+- `act changer: complete act as then load #home.z.` — declares a page destination to be resolved as `home.z`. The transition is scheduled only after its associated task completes successfully in the behavior runtime.
+
+The role description is metadata; it does not itself connect to a database or grant a capability. The compiler still needs the future approved work/task/action/activity grammar to associate a page transition with the correct executable task. Unsupported act-changer forms are blocking semantic errors.
+
+## 8. Explicitly not defined by this grammar
 
 This structural grammar does not yet define expressions, conditions, loops, variable declarations, data types, work/task/action/activity source syntax, event-handler syntax, API transport blocks, storage, component parameters, style inheritance, or platform capabilities. The initial behavior runtime is an internal typed execution API, not a new author-facing Z syntax; its program must be produced by a future approved compiler stage. Those features must not be guessed from this subset. Unsupported syntax should produce a diagnostic rather than execute as JavaScript or HTML.
