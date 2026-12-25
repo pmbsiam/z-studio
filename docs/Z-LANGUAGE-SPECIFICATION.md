@@ -1,0 +1,292 @@
+# Z Language Specification — Draft v0.1.0
+
+**Status:** Normalized draft; not yet frozen for compiler implementation.  
+**Source of truth:** Language-author rules and examples in the repository README, reviewed on 2026-12-25.  
+**Important:** This document preserves author-defined behavior and records unresolved decisions. It does not invent new Z syntax.
+
+## 1. Language identity
+
+- Language name: **Z**.
+- Source file extension: `.z`.
+- Example source files: `index.z`, `home.z`, `login.z`, `profile.z`.
+- Desktop operating systems should associate `.z` files with Z Studio so opening a source file launches the editor.
+
+## 2. Single-file authoring model
+
+A page's structure, styling and behavior are authored together in one `.z` source file. A project may contain multiple page files, coordinated by `index.z`.
+
+The implementation must not require developers to separately author HTML, CSS and JavaScript for ordinary Z UI pages.
+
+## 3. Target platforms and output goals
+
+The author-defined output goals are:
+
+1. **Web:** generate HTML, CSS and JavaScript output and package the generated site as one ZIP archive.
+2. **Android:** generate Kotlin output that can be included in a Gradle Android project.
+3. **Preview:** render the current Z source while editing.
+4. **Visual parity:** preserve layout, color, radius, typography and spacing as closely as the target platforms allow.
+
+The README describes a single generated Kotlin `.kt` file. Whether that can contain all required runtime behavior without generated resources or Gradle configuration is an implementation constraint to validate. Do not claim pixel-perfect parity until real browser and device screenshot tests pass.
+
+## 4. Language capability layers
+
+Z is intended to provide:
+
+- **High-level UI layer:** UI structure, layout, styling and interaction without manual memory management.
+- **Low-level/system layer:** advanced system and hardware operations through a special mode or block.
+
+The syntax and safety model for the low-level mode are not yet specified. No raw memory or unrestricted device access may be implemented until that syntax, platform contract and safety boundary are approved.
+
+## 5. Layout model
+
+### 5.1 Grid concepts
+
+The author-defined design system uses a ratio grid:
+
+- Desktop design ratio: 16 columns × 9 rows.
+- Mobile design ratio: 9 columns × 16 rows, with 9 × 20 also contemplated for taller devices.
+- Main editor preview: portrait 9:16 mobile canvas.
+- Desktop rendering should adapt the grid and its elements to larger screens.
+
+Each element may express:
+- Position and grid span.
+- Whether it is fixed or movable.
+- Whether its content is vertically scrollable, horizontally scrollable or fixed.
+
+### 5.2 Measurement units
+
+Confirmed units named in the draft:
+- `px` — pixels.
+- `cm` — centimeters.
+- `in` — inches.
+- Unitless numeric grid values — grid-based dimensions.
+
+Examples:
+```z
+width: 100px.
+height: 5cm.
+padding: 1in.
+width: 4.
+height: 2.
+```
+
+### 5.3 File viewport positioning
+
+The draft prefers `margin top:` and `margin bottom:` to reserve areas such as headers and navigation bars. The remaining file viewport should scale to fit the available area.
+
+The exact grid math, responsive breakpoints, overflow behavior and conflict resolution between physical units and grid units remain to be formalized.
+
+## 6. Core syntax characters
+
+The author-defined syntax is based on four special characters:
+
+| Character | Author-defined role |
+|---|---|
+| `:` | Separates a property from its value. |
+| `.` | Terminates a property/value line and encodes element nesting/closing depth. |
+| `@` | References an element ID. |
+| `#` | Tags/references a page file. |
+
+### 6.1 Property and value
+
+A property is followed by a colon, a value and a final period.
+
+```z
+color: red.
+border radius: 10px.
+align items: center.
+font size: 16px.
+```
+
+### 6.2 Dot-depth element structure
+
+An element is written with its name followed by one or more periods. A child element uses fewer periods than its parent. A matching element name and matching number of periods closes the element.
+
+```z
+div...
+  background: blue.
+  padding: 20px.
+
+  h1..
+    color: white.
+    text: Welcome.
+  h1..
+
+  button..
+    background: red.
+    color: white.
+    text: Click here.
+  button..
+div...
+```
+
+A formal rule is still needed for how the parser distinguishes an opening element from a closing element, especially for repeated same-name elements and malformed nesting. The implementation must report mismatches rather than silently repair them.
+
+### 6.3 File references
+
+A page file is referenced with `file:#name`.
+
+```z
+file:#home.
+file:#login.
+```
+
+File identifiers have no whitespace between `#` and the identifier.
+
+### 6.4 Element references
+
+An element is assigned/referenced using `@` and an identifier. The draft also mentions the longer form `element:#identifier`.
+
+```z
+id: @startbtn.
+click: @startbtn.
+```
+
+The canonical form and whether both forms remain supported need confirmation.
+
+### 6.5 Naming restrictions
+
+The draft prohibits hyphens (`-`) and underscores (`_`) in Z property/tag/identifier naming. Multi-word properties use spaces, for example `border radius`, `align items` and `font size`.
+
+The precise allowed character set for identifiers, case sensitivity, Unicode names and reserved words remains to be defined.
+
+## 7. Project entry point and navigation
+
+- Every multi-page project has a central `index.z` file.
+- `index.z` coordinates page selection, page display configuration, timing and click navigation.
+- `index.z` is a control/entry file, not an ordinary UI page.
+- A page can be displayed for a duration using `stay:`.
+- Click navigation uses an element reference and opens a page file.
+
+Examples from the draft:
+
+```z
+file:#splash.
+stay: 5s.
+
+file:#home.
+margin top: 60px.
+margin bottom: 70px.
+
+click: @loginbtn.
+open: file:#login.
+```
+
+The ordering and scoping rules for navigation directives, repeated file references, default route, back navigation and navigation history remain unresolved.
+
+## 8. Backend and API data exchange
+
+The draft defines two named blocks:
+
+- `receiving data...` — receive data.
+- `sending data...` — send data.
+
+The blocks use `API:` and `format:`. A receive target can bind data to an element and define arrangement.
+
+```z
+receiving data...
+API: RECEIVE_ENDPOINT_OR_SECURE_REFERENCE.
+target: @feedlist .mp4.
+arrangement: vertical scroll.
+receiving data...
+
+sending data...
+API: SEND_ENDPOINT_OR_SECURE_REFERENCE.
+format: .json.
+sending data...
+```
+
+The draft also defines data formats such as `.json`, `.mp4` and `.jpg`, and arrangement modes such as vertical, horizontal and grid.
+
+### Security constraint
+
+The source draft says API credentials may be placed directly in the API attribute. Z Studio must not allow private provider secrets, service-role keys, OAuth client secrets, signing keys or passwords to be shipped inside source code, web bundles or APK/AAB files. The final language design must distinguish a public endpoint/configuration from a secret credential reference held in a secure vault or trusted backend. The author-facing syntax for that secure reference is not yet approved; do not invent it.
+
+### Protocol scope
+
+REST, GraphQL, WebSocket, OAuth/OIDC, webhooks, retries, pagination, streaming and file transfer are platform integration-engine requirements. They are not all fully specified as Z source syntax yet. Each syntax form must be approved before it becomes part of the language grammar.
+
+## 9. Dynamic UI and data binding
+
+- A UI element may start hidden using `display: none.`.
+- A receiving-data operation may bind returned data to a target element.
+- The UI should display data when valid data becomes available.
+- The layout arrangement is explicitly described, for example vertical scroll, horizontal or grid.
+
+The exact binding lifecycle, empty state, loading state, refresh behavior, type checking and error propagation remain to be formalized.
+
+## 10. Error and console behavior
+
+The runtime should display clear, human-readable messages. The draft gives these examples:
+
+- `No data found.`
+- `Data could not be sent.`
+- `Unable to send.`
+- `Please write it before send.`
+- `Choose the file first.`
+
+The implementation should also preserve a structured diagnostic code and technical detail for developers, while presenting the readable message in the console. Network errors, permission denial, invalid credentials and provider quota limits must not all be collapsed into one misleading message.
+
+## 11. Device capabilities and permissions
+
+The author's intended experience is that developers declare an activity such as opening the camera, and Z's permission system handles the required permission flow when the feature is used.
+
+Example:
+
+```z
+button..
+  activity: click.
+  action: open camera.
+button..
+```
+
+The runtime must:
+- Detect whether the capability and hardware are available.
+- Ask for the relevant OS permission at the time of use.
+- Explain the purpose to the user.
+- Handle denied, restricted, revoked and unavailable states.
+- Never bypass Android, Windows, iOS, browser or other OS security rules.
+
+A universal permission manifest may describe supported capabilities, but each generated app must request only the permissions it actually needs. A single file cannot grant every permission automatically, and web/Android permission models are not identical.
+
+## 12. Features not defined by this draft
+
+The following must not be guessed by the compiler team:
+- Conditional statements and branching syntax.
+- Loops and iteration syntax.
+- Variables, constants, expressions and operators.
+- Functions, parameters, return values and scope.
+- Data types, collections and nullability.
+- Imports/modules beyond the page-file reference model.
+- Error/exception syntax.
+- Low-level memory/system block syntax.
+- Async/task syntax beyond the described background-send behavior.
+- Component parameter and reusable component syntax.
+
+These are specification gaps, not permission to invent syntax. The author may define them later.
+
+## 13. Decisions required before grammar freeze
+
+| ID | Open decision | Why it matters |
+|---|---|---|
+| ZSPEC-01 | Are element IDs referenced only as `@id`, or are both `@id` and `element:#id` valid? | Removes duplicate grammar paths. |
+| ZSPEC-02 | Are identifiers case-sensitive? Which characters are allowed? | Required for symbol resolution. |
+| ZSPEC-03 | How is opening versus closing of same-name dot-depth tags distinguished? | Required for deterministic parsing. |
+| ZSPEC-04 | Are indentation and blank lines significant, or are dots alone authoritative? | Required for nested blocks and diagnostics. |
+| ZSPEC-05 | What is the exact syntax for grid start/span, fixed/movable and scroll behavior? | Layout implementation cannot infer it. |
+| ZSPEC-06 | How are the 9×16, 9×20 and 16×9 grids selected and adapted? | Required for responsive layout. |
+| ZSPEC-07 | What is the approved secure credential-reference syntax for API integrations? | Plaintext secrets cannot be embedded in apps. |
+| ZSPEC-08 | What is the exact syntax and lifecycle for receive/send blocks, events and asynchronous work? | Required for a safe runtime. |
+| ZSPEC-09 | How are multiple page files, default entry page and back navigation resolved? | Required for application navigation. |
+| ZSPEC-10 | What is the low-level mode syntax and what operations are allowed on each platform? | Required for compiler and sandbox design. |
+| ZSPEC-11 | Which error states are language-level results versus runtime console diagnostics? | Required for predictable error handling. |
+| ZSPEC-12 | Is the single-file Kotlin output a strict requirement, or may the Android export include generated resources/configuration when necessary? | Required for real Gradle builds. |
+
+## 14. Compiler implementation gate
+
+The compiler may begin with a lexer and parser only after the author-approved grammar decisions above are recorded. Until then:
+- Preserve the original README as the author's historical draft.
+- Use this document as a normalized working draft, not a frozen language standard.
+- Build tests only from unambiguous approved examples.
+- Reject unsupported syntax with explicit diagnostics.
+- Never silently accept syntax that has not been specified.
