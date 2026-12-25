@@ -17,3 +17,6 @@ export type {
   ZWorkBinding, ZRoleDefinition, ZActChangerDefinition, ZActivityDefinition, ZBehaviorProgram, ZBehaviorResult,
   ZBehaviorAdapters, ZRuntimeOptions
 } from "./behavior-runtime";
+
+export { lowerZBehavior } from "./behavior-lowering";
+export type { ZBehaviorLoweringResult } from "./behavior-lowering";
