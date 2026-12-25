@@ -1,6 +1,12 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { parseZSource } = require("../.test-dist/parser.js");
+const { analyzeZDocument } = require("../.test-dist/semantic.js");
+const { loadZProject } = require("../.test-dist/project-resolver.js");
+const { createZBehaviorRuntime, ZBehaviorConfigurationError } = require("../.test-dist/behavior-runtime.js");
+const fs = require("node:fs/promises");
+const os = require("node:os");
+const path = require("node:path");
 
 test("parses a valid nested Z element tree", () => {
   const result = parseZSource(`div...
@@ -130,4 +136,158 @@ test("rejects malformed element reference identifiers", () => {
   const result = parseZSource("click: element:#bad-id.");
   assert.equal(result.ok, false);
   assert.ok(result.diagnostics.some(item => item.code === "Z2009"));
+});
+
+test("semantic analysis applies last-declaration-wins and collects page references", () => {
+  const parsed = parseZSource(`div...
+  button..
+    id: saveButton.
+    width: 40px.
+    width: 60%.
+    position: top left.
+  button..
+  file:#profile.
+div...`, "index.z");
+  const semantic = analyzeZDocument(parsed.ast);
+  assert.equal(semantic.diagnostics.length, 0);
+  assert.equal(semantic.symbols.has("saveButton"), true);
+  assert.equal(semantic.effectiveProperties.get("saveButton").get("width").value, "60%");
+  assert.deepEqual(semantic.pageReferences.map(item => item.name), ["profile"]);
+});
+
+test("semantic analysis reports invalid dimensions and unsupported positions", () => {
+  const parsed = parseZSource(`div...
+  button..
+    width: wide.
+    position: nowhere.
+  button..
+div...`);
+  const semantic = analyzeZDocument(parsed.ast);
+  assert.ok(semantic.diagnostics.some(item => item.code === "Z3003"));
+  assert.ok(semantic.diagnostics.some(item => item.code === "Z3004"));
+});
+
+test("multi-file resolver loads reachable pages under the project root", async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "z-project-"));
+  try {
+    await fs.writeFile(path.join(root, "index.z"), "file:#home.\ndiv...\n  text: Home.\ndiv...", "utf8");
+    await fs.writeFile(path.join(root, "home.z"), "div...\n  text: Welcome.\ndiv...", "utf8");
+    const project = await loadZProject(root);
+    assert.equal(project.ok, true);
+    assert.deepEqual([...project.files.keys()].sort(), ["home", "index"]);
+  } finally {
+    await fs.rm(root, { recursive: true, force: true });
+  }
+});
+
+test("multi-file resolver reports missing pages instead of falling back to disk", async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "z-project-missing-"));
+  try {
+    await fs.writeFile(path.join(root, "index.z"), "file:#missingPage.", "utf8");
+    const project = await loadZProject(root);
+    assert.equal(project.ok, false);
+    assert.ok(project.diagnostics.some(item => item.code === "Z3013"));
+  } finally {
+    await fs.rm(root, { recursive: true, force: true });
+  }
+});
+
+test("multi-file resolver refuses to import secrets.z", async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "z-project-secrets-"));
+  try {
+    await fs.writeFile(path.join(root, "index.z"), "file:#secrets.", "utf8");
+    await fs.writeFile(path.join(root, "secrets.z"), "div...\ndiv...", "utf8");
+    const project = await loadZProject(root);
+    assert.equal(project.ok, false);
+    assert.ok(project.diagnostics.some(item => item.code === "Z3012"));
+    assert.equal(project.files.has("secrets"), false);
+  } finally {
+    await fs.rm(root, { recursive: true, force: true });
+  }
+});
+
+test("multi-file resolver rejects symbolic-link pages", async (t) => {
+  if (process.platform === "win32") return t.skip("Symlink creation requires platform-specific Windows privileges.");
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "z-project-link-"));
+  const outside = await fs.mkdtemp(path.join(os.tmpdir(), "z-project-outside-"));
+  try {
+    await fs.writeFile(path.join(root, "index.z"), "file:#linked.", "utf8");
+    await fs.writeFile(path.join(outside, "outside.z"), "div...\ndiv...", "utf8");
+    await fs.symlink(path.join(outside, "outside.z"), path.join(root, "linked.z"));
+    const project = await loadZProject(root);
+    assert.equal(project.ok, false);
+    assert.ok(project.diagnostics.some(item => item.code === "Z3013"));
+  } finally {
+    await fs.rm(root, { recursive: true, force: true });
+    await fs.rm(outside, { recursive: true, force: true });
+  }
+});
+
+test("behavior runtime runs work-task-action sequentially for a click activity", async () => {
+  const navigated = [];
+  const runtime = createZBehaviorRuntime({
+    actions: [{ name: "saveFlow", steps: [
+      { kind: "set state", key: "saved", value: true },
+      { kind: "navigate", page: "home" }
+    ] }],
+    tasks: [{ name: "saveTask", action: "saveFlow" }],
+    works: [{ elementId: "saveButton", task: "saveTask" }],
+    activities: [{ elementId: "saveButton", trigger: "click", task: "saveTask" }]
+  }, { navigate: page => { navigated.push(page); } });
+  const result = await runtime.dispatch("saveButton", "click");
+  assert.deepEqual(result, [{ status: "success", task: "saveTask" }]);
+  assert.equal(runtime.getState().saved, true);
+  assert.deepEqual(navigated, ["home"]);
+});
+
+test("behavior runtime requires explicit trusted capability adapters", async () => {
+  const runtime = createZBehaviorRuntime({
+    actions: [{ name: "cameraFlow", steps: [{ kind: "call capability", capability: "camera", input: null }] }],
+    tasks: [{ name: "cameraTask", action: "cameraFlow" }],
+    works: [{ elementId: "cameraButton", task: "cameraTask" }],
+    activities: [{ elementId: "cameraButton", trigger: "pointer touch", task: "cameraTask" }]
+  }, { navigate: () => undefined });
+  const result = await runtime.dispatch("cameraButton", "pointer touch");
+  assert.equal(result[0].status, "error");
+  assert.match(result[0].message, /not registered/);
+});
+
+test("behavior runtime rejects dangling task and action references at configuration time", () => {
+  assert.throws(() => createZBehaviorRuntime({
+    actions: [], tasks: [{ name: "brokenTask", action: "missingAction" }],
+    works: [], activities: []
+  }, { navigate: () => undefined }), ZBehaviorConfigurationError);
+});
+
+test("behavior runtime enforces a global concurrent task limit", async () => {
+  const runtime = createZBehaviorRuntime({
+    actions: [{ name: "slowFlow", steps: [{ kind: "wait", milliseconds: 35 }] }],
+    tasks: [{ name: "slowTask", action: "slowFlow" }],
+    works: [{ elementId: "waitButton", task: "slowTask" }],
+    activities: [{ elementId: "waitButton", trigger: "click", task: "slowTask" }]
+  }, { navigate: () => undefined }, { maxConcurrentTasks: 1 });
+  const first = runtime.dispatch("waitButton", "click");
+  const second = await runtime.dispatch("waitButton", "click");
+  assert.equal(second[0].code, "Z4001");
+  assert.equal((await first)[0].status, "success");
+});
+
+test("behavior runtime supports cancellation through AbortSignal-aware capabilities", async () => {
+  const runtime = createZBehaviorRuntime({
+    actions: [{ name: "longFlow", steps: [{ kind: "call capability", capability: "longTask", input: null }] }],
+    tasks: [{ name: "longTask", action: "longFlow" }],
+    works: [{ elementId: "runButton", task: "longTask" }],
+    activities: [{ elementId: "runButton", trigger: "click", task: "longTask" }]
+  }, {
+    navigate: () => undefined,
+    capabilities: {
+      longTask: (_input, signal) => new Promise((resolve, reject) => {
+        if (signal.aborted) return reject(new Error("cancelled"));
+        signal.addEventListener("abort", () => reject(new Error("cancelled")), { once: true });
+      })
+    }
+  });
+  const pending = runtime.dispatch("runButton", "click");
+  runtime.cancelAll();
+  assert.deepEqual(await pending, [{ status: "cancelled", task: "longTask" }]);
 });
