@@ -35,11 +35,11 @@ const MAX_SECRET_VALUE_BYTES = 8192;
 const MAX_SECRET_VAULT_BYTES = 64 * 1024;
 type ProjectSecrets = Record<string, string>;
 
-function assertSecureSecretStorage(): void {
-  if (!safeStorage.isEncryptionAvailable()) throw new Error("OS-backed secret encryption is unavailable; secrets.z will not be written in plaintext.");
-  const backend = safeStorage.getSelectedStorageBackend();
-  if (backend === "basic_text" || backend === "unknown") {
-    throw new Error("The operating-system credential backend is not secure enough for secrets.z.");
+async function assertSecureSecretStorage(): Promise<void> {
+  if (!await safeStorage.isAsyncEncryptionAvailable()) throw new Error("OS-backed secret encryption is unavailable; secrets.z will not be written in plaintext.");
+  if (process.platform === "linux") {
+    const backend = safeStorage.getSelectedStorageBackend();
+    if (backend === "basic_text" || backend === "unknown") throw new Error("The operating-system credential backend is not secure enough for secrets.z.");
   }
 }
 
@@ -58,7 +58,7 @@ async function getProjectForSecrets(event: Electron.IpcMainInvokeEvent) {
 }
 
 async function readProjectSecrets(project: { root: string }): Promise<ProjectSecrets> {
-  assertSecureSecretStorage();
+  await assertSecureSecretStorage();
   const root = await realpath(project.root);
   if (root !== project.root) throw new Error("Project root changed; refusing to read secrets.");
   const path = join(root, "secrets.z");
@@ -73,8 +73,12 @@ async function readProjectSecrets(project: { root: string }): Promise<ProjectSec
     throw new Error("secrets.z has an unsupported or invalid encrypted vault format.");
   }
   let decoded: unknown;
-  try { decoded = JSON.parse(safeStorage.decryptString(Buffer.from(envelope.ciphertext, "base64"))); }
-  catch { throw new Error("secrets.z could not be decrypted on this operating-system account."); }
+  let shouldReEncrypt = false;
+  try {
+    const decrypted = await safeStorage.decryptStringAsync(Buffer.from(envelope.ciphertext, "base64"));
+    decoded = JSON.parse(decrypted.result);
+    shouldReEncrypt = decrypted.shouldReEncrypt;
+  } catch { throw new Error("secrets.z could not be decrypted on this operating-system account."); }
   if (!decoded || typeof decoded !== "object" || Array.isArray(decoded)) throw new Error("Decrypted secrets vault has an invalid structure.");
   const secrets: ProjectSecrets = Object.create(null) as ProjectSecrets;
   for (const [name, value] of Object.entries(decoded)) {
@@ -82,11 +86,12 @@ async function readProjectSecrets(project: { root: string }): Promise<ProjectSec
     if (typeof value !== "string" || Buffer.byteLength(value, "utf8") > MAX_SECRET_VALUE_BYTES) throw new Error("Encrypted vault contains an invalid secret entry.");
     secrets[name] = value;
   }
+  if (shouldReEncrypt) await writeProjectSecrets(root, secrets);
   return secrets;
 }
 
 async function writeProjectSecrets(root: string, secrets: ProjectSecrets): Promise<void> {
-  assertSecureSecretStorage();
+  await assertSecureSecretStorage();
   if (await realpath(root) !== root) throw new Error("Project root changed; refusing to write secrets.");
   const path = join(root, "secrets.z");
   try {
@@ -95,7 +100,7 @@ async function writeProjectSecrets(root: string, secrets: ProjectSecrets): Promi
   } catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error; }
   const plaintext = JSON.stringify(secrets);
   if (Buffer.byteLength(plaintext, "utf8") > MAX_SECRET_VAULT_BYTES) throw new Error("Secret vault exceeds the 64 KiB limit.");
-  const ciphertext = safeStorage.encryptString(plaintext).toString("base64");
+  const ciphertext = (await safeStorage.encryptStringAsync(plaintext)).toString("base64");
   const envelope = JSON.stringify({ format: "z-secret-v1", ciphertext });
   const temporary = join(root, `.secrets.z.${process.pid}.${Date.now()}.tmp`);
   try {
