@@ -313,3 +313,42 @@ test("behavior runtime redacts trusted adapter exception details", async () => {
   assert.equal(result[0].status, "error");
   assert.equal(result[0].message.includes("private-token-should-not-leak"), false);
 });
+
+test("act changer navigates only after the assigned act-as task succeeds", async () => {
+  const navigated = [];
+  const runtime = createZBehaviorRuntime({
+    actions: [{ name: "collectFlow", steps: [{ kind: "set state", key: "collected", value: true }] }],
+    tasks: [{ name: "collectTask", action: "collectFlow" }],
+    works: [{ elementId: "loginForm", task: "collectTask" }],
+    activities: [{ elementId: "loginForm", trigger: "click", task: "collectTask" }],
+    roles: [{ description: "input collector and database sender" }],
+    transitions: [{ afterTask: "collectTask", page: "home" }]
+  }, { navigate: page => { navigated.push(page); } });
+  const result = await runtime.dispatch("loginForm", "click");
+  assert.equal(result[0].status, "success");
+  assert.equal(runtime.getState().collected, true);
+  assert.deepEqual(navigated, ["home"]);
+  assert.equal(runtime.getRoles()[0].description, "input collector and database sender");
+});
+
+test("act changer does not navigate after a failed task", async () => {
+  const navigated = [];
+  const runtime = createZBehaviorRuntime({
+    actions: [{ name: "failFlow", steps: [{ kind: "call capability", capability: "missingService", input: null }] }],
+    tasks: [{ name: "failTask", action: "failFlow" }],
+    works: [{ elementId: "submitButton", task: "failTask" }],
+    activities: [{ elementId: "submitButton", trigger: "click", task: "failTask" }],
+    transitions: [{ afterTask: "failTask", page: "home" }]
+  }, { navigate: page => { navigated.push(page); } });
+  const result = await runtime.dispatch("submitButton", "click");
+  assert.equal(result[0].status, "error");
+  assert.deepEqual(navigated, []);
+});
+
+test("behavior runtime rejects navigation to the private secrets page", () => {
+  assert.throws(() => createZBehaviorRuntime({
+    actions: [{ name: "badFlow", steps: [{ kind: "navigate", page: "secrets" }] }],
+    tasks: [{ name: "badTask", action: "badFlow" }],
+    works: [], activities: []
+  }, { navigate: () => undefined }), ZBehaviorConfigurationError);
+});
