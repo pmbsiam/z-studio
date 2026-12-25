@@ -89,6 +89,9 @@ export function parseZSource(source: string, file = "main.z"): ZCompileResult {
           references.push({ id, location: token.location });
         }
       }
+      if (["click", "target"].includes(property.name) && /^@[A-Za-z][A-Za-z0-9]*$/.test(credentialValue)) {
+        diagnostics.push(diagnostic("Z2010", "The @ form is not an element reference. Use element:#identifier with the exact ID spelling.", token.location));
+      }
       const containsKnownSecret = SECRET_PATTERNS.some(pattern => pattern.test(credentialValue));
       if ((SENSITIVE_PROPERTY.test(property.name) && !isCredentialReference(credentialValue)) || containsKnownSecret) {
         diagnostics.push(diagnostic("Z2007", "Possible hard-coded credential detected. Move private credentials to the trusted secrets.z/backend flow; the value is intentionally not shown.", token.location));
