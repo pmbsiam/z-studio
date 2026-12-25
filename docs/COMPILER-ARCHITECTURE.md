@@ -6,7 +6,7 @@
 
 `source.z` → line lexer → structural AST parser → semantic analysis → confined project resolver → future approved behavior-lowering stage → typed behavior runtime.
 
-The editor currently runs the lexer, parser and semantic analyzer on the active file and displays source-located diagnostics. The project resolver is a Node-side API and is covered by tests; it is not yet exposed as a multi-tab project explorer UI.
+The editor currently runs the lexer, parser and semantic analyzer on the active file and displays source-located diagnostics. The project resolver is exported separately from `src/compiler/node.ts` so Node filesystem APIs cannot leak into the browser renderer bundle. It is covered by tests but is not yet exposed as a multi-tab project explorer UI.
 
 ## Semantic analysis
 
