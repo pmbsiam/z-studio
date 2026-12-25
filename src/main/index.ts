@@ -403,10 +403,12 @@ async function receiveSupabaseDeepLink(value: string): Promise<void> {
     const result = await completeSupabaseAuthCallback(root, value);
     notifyAuthCallback(result);
   } catch (error) {
+    queuedAuthCallback = value;
     notifyAuthCallback({ ok: false, message: error instanceof Error ? error.message : "Supabase callback failed." });
   }
 }
 async function startSupabaseOAuth(root: string, secrets: ProjectSecrets, provider: string): Promise<void> {
+  queuedAuthCallback = null;
   const pair = createSupabasePkcePair();
   const flowId = randomBytes(18).toString("base64url");
   const callback = makeAuthCallbackUrl(flowId);
@@ -516,6 +518,7 @@ ipcMain.handle("z:supabase-auth-sign-up", async (event, payload: unknown) => {
   const secrets = await readProjectSecrets(project);
   if (!payload || typeof payload !== "object" || !("email" in payload) || !("password" in payload)) throw new Error("Invalid Supabase signup request.");
   const credentials = payload as { email: unknown; password: unknown };
+  queuedAuthCallback = null;
   const pair = createSupabasePkcePair();
   const flowId = randomBytes(18).toString("base64url");
   const redirectTo = makeAuthCallbackUrl(flowId);
