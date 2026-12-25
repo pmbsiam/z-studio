@@ -4,6 +4,7 @@ const { parseZSource } = require("../.test-dist/parser.js");
 const { analyzeZDocument } = require("../.test-dist/semantic.js");
 const { loadZProject } = require("../.test-dist/project-resolver.js");
 const { createZBehaviorRuntime, ZBehaviorConfigurationError } = require("../.test-dist/behavior-runtime.js");
+const { lowerZBehavior } = require("../.test-dist/behavior-lowering.js");
 const fs = require("node:fs/promises");
 const os = require("node:os");
 const path = require("node:path");
@@ -470,4 +471,61 @@ test("project resolver retains the exact source text for Explorer editing", asyn
   } finally {
     await fs.rm(root, { recursive: true, force: true });
   }
+});
+
+
+test("behavior compiler lowers approved work/task/action/activity declarations into runtime IR", () => {
+  const source = `div...
+  button..
+    id: loginbtn.
+    act as: input collector and database sender.
+    act changer: complete act as then load #home.z.
+  button..
+div...
+work: element:#loginbtn task:#loginTask.
+task: #loginTask action:#loginAction.
+action: #loginAction set state loggedIn true.
+action: #loginAction wait 1.
+activity: element:#loginbtn on click task:#loginTask.`;
+  const parsed = parseZSource(source, "index.z");
+  const semantic = analyzeZDocument(parsed.ast);
+  const lowered = lowerZBehavior(parsed.ast, semantic, ["index", "home"]);
+  assert.equal(parsed.ok, true);
+  assert.equal(semantic.diagnostics.length, 0);
+  assert.equal(lowered.ok, true, JSON.stringify(lowered.diagnostics));
+  assert.deepEqual(lowered.program.works, [{ elementId: "loginbtn", task: "loginTask" }]);
+  assert.deepEqual(lowered.program.tasks, [{ name: "loginTask", action: "loginAction" }]);
+  assert.deepEqual(lowered.program.actions[0].steps, [
+    { kind: "set state", key: "loggedIn", value: true },
+    { kind: "wait", milliseconds: 1 }
+  ]);
+  assert.deepEqual(lowered.program.activities, [{ elementId: "loginbtn", trigger: "click", task: "loginTask" }]);
+  assert.deepEqual(lowered.program.transitions, [{ afterTask: "loginTask", page: "home" }]);
+  const navigated = [];
+  const runtime = createZBehaviorRuntime(lowered.program, { navigate: page => navigated.push(page) });
+  return runtime.dispatch("loginbtn", "click").then(result => {
+    assert.equal(result[0].status, "success");
+    assert.equal(runtime.getState().loggedIn, true);
+    assert.deepEqual(navigated, ["home"]);
+  });
+});
+
+test("behavior lowering rejects unbound activities and malformed action steps", () => {
+  const parsed = parseZSource(`button..
+  id: submitBtn.
+button..
+activity: element:#submitBtn on click task:#missingTask.
+action: #badFlow execute javascript alert(1).`);
+  const semantic = analyzeZDocument(parsed.ast);
+  const lowered = lowerZBehavior(parsed.ast, semantic);
+  assert.equal(lowered.ok, false);
+  assert.ok(lowered.diagnostics.some(item => item.code === "Z5006"));
+  assert.ok(lowered.diagnostics.some(item => item.code === "Z5009"));
+});
+
+test("behavior lowering rejects arbitrary API capability input that is not JSON", () => {
+  const parsed = parseZSource("action: #saveFlow call capability saveRecord input not-json.");
+  const lowered = lowerZBehavior(parsed.ast, analyzeZDocument(parsed.ast));
+  assert.equal(lowered.ok, false);
+  assert.ok(lowered.diagnostics.some(item => item.code === "Z5006"));
 });
