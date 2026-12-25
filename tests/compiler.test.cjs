@@ -96,7 +96,7 @@ div...`);
 });
 
 test("rejects unresolved element references", () => {
-  const result = parseZSource("click: element:#missingbtn.");
+  const result = parseZSource("click: element:#settingsButton.");
   assert.equal(result.ok, false);
   assert.ok(result.diagnostics.some(item => item.code === "Z2008"));
 });
@@ -112,4 +112,10 @@ test("resolves element references with exact case only", () => {
 div...`);
   assert.equal(result.ok, false);
   assert.ok(result.diagnostics.some(item => item.code === "Z2008"));
+});
+
+test("detects JWT-like hard-coded credential values", () => {
+  const result = parseZSource("value: eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTYifQ.");
+  assert.equal(result.ok, false);
+  assert.ok(result.diagnostics.some(item => item.code === "Z2007"));
 });
