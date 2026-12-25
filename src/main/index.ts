@@ -47,6 +47,9 @@ function assertSecretName(name: unknown): asserts name is string {
   if (typeof name !== "string" || !/^[A-Z][A-Z0-9_]{0,63}$/.test(name)) {
     throw new Error("Secret names must use uppercase letters, digits and underscores.");
   }
+  if (name === "SUPABASE_SERVICE_ROLE_KEY" || name === "SUPABASE_SECRET_KEY") {
+    throw new Error("Privileged Supabase keys cannot be stored in this desktop project vault.");
+  }
 }
 
 async function getProjectForSecrets(event: Electron.IpcMainInvokeEvent) {
