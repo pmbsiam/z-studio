@@ -68,6 +68,7 @@ div...
 
 - IDs currently accept an English letter followed by English letters or digits.
 - IDs are case-sensitive and duplicate exact IDs within one parsed file are errors.
+- The canonical reference form is `element:#identifier`; the parser checks references against IDs in the same file using exact case.
 - The restricted file reference form is `file:#name.`.
 - The file identifier cannot contain path separators, periods, drive prefixes, traversal sequences or other filesystem path syntax.
 - Actual project-root resolution, symlink protection and multi-file loading are not implemented by this parser yet.
@@ -84,7 +85,7 @@ div...
 | `Z2004` | Duplicate ID in the file |
 | `Z2005` | Invalid or unsafe file reference |
 | `Z2006` | Unclosed element |
-| `Z2007` | Possible hard-coded credential |
+| `Z2007` | Possible hard-coded credential |\n| `Z2008` | Unknown element reference |\n| `Z2009` | Malformed element reference |
 
 Each diagnostic includes a file, line, column and offset. Credential diagnostics deliberately do not include the suspected secret value.
 
