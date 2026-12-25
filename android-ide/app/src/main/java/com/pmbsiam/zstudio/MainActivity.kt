@@ -1,5 +1,7 @@
 package com.pmbsiam.zstudio
 
+import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -11,22 +13,34 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.Code
+import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Save
+import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.Divider
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -42,14 +56,25 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
+import java.util.concurrent.TimeUnit
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 
 private val Bg = Color(0xFF0B0D14)
 private val Panel = Color(0xFF141824)
@@ -59,7 +84,7 @@ private val TextMain = Color(0xFFF1F2FA)
 private val TextMuted = Color(0xFF929AAF)
 private val Green = Color(0xFF62D6A5)
 private val Red = Color(0xFFFF7888)
-
+private val Blue = Color(0xFF73B7FF)
 private const val STARTER = """div...
   background: #171923.
   padding: 20px.
@@ -78,8 +103,7 @@ private const val STARTER = """div...
   button..
 div...
 """
-
-private data class ZIssue(val line: Int, val message: String)
+private data class ZIssue(val line: Int, val message: String, val severity: String = "error")
 private data class ZNode(
     val name: String,
     val depth: Int,
@@ -94,58 +118,251 @@ class MainActivity : ComponentActivity() {
         window.navigationBarColor = android.graphics.Color.rgb(11, 13, 20)
         setContent {
             MaterialTheme(colorScheme = darkColorScheme(
-                primary = Accent,
-                background = Bg,
-                surface = Panel,
-                onBackground = TextMain,
-                onSurface = TextMain
+                primary = Accent, background = Bg, surface = Panel,
+                onBackground = TextMain, onSurface = TextMain
             )) { ZStudioApp() }
         }
     }
 }
 
+private fun safeChild(base: File, relative: String): File {
+    val root = base.canonicalFile
+    val child = File(root, relative).canonicalFile
+    require(child.path.startsWith(root.path + File.separator) || child == root) {
+        "Path escapes the selected project."
+    }
+    return child
+}
+
+private fun validRelativePath(value: String, folder: Boolean = false): Boolean {
+    val clean = value.trim().replace('\\', '/')
+    if (clean.isBlank() || clean.startsWith("/") || clean.contains("../") || clean == "..") return false
+    val parts = clean.split("/")
+    if (parts.any { it.isBlank() || it == "." || it == ".." || !it.matches(Regex("[A-Za-z0-9_.-]+")) }) return false
+    return folder || clean.substringAfterLast('/').endsWith(".z", ignoreCase = true)
+}
+
+private fun listProjectNames(root: File): List<String> {
+    root.mkdirs()
+    return root.listFiles()?.filter { it.isDirectory && it.name.matches(Regex("[A-Za-z0-9_-]{1,48}")) }
+        ?.map { it.name }?.sorted().orEmpty()
+}
+
+private fun highlightZ(source: String): AnnotatedString {
+    val builder = AnnotatedString.Builder(source)
+    val styles = listOf(
+        Regex("(?m)^\\s*[A-Za-z][A-Za-z0-9]*\\.+\\s*$") to SpanStyle(color = Color(0xFFC6A7FF), fontWeight = FontWeight.Bold),
+        Regex("(?m)^\\s*[A-Za-z][A-Za-z ]*(?=:)") to SpanStyle(color = Blue, fontWeight = FontWeight.SemiBold),
+        Regex("element:#?[A-Za-z][A-Za-z0-9]*|file:#?[A-Za-z][A-Za-z0-9]*|@[A-Za-z][A-Za-z0-9]*") to SpanStyle(color = Color(0xFFFFC078)),
+        Regex("#[0-9A-Fa-f]{3,8}\\b") to SpanStyle(color = Green),
+        Regex("\"[^\"]*\"|'[^']*'") to SpanStyle(color = Color(0xFFB7D99B)),
+        Regex("(?m)^\\s*//.*$") to SpanStyle(color = TextMuted)
+    )
+    styles.forEach { (pattern, style) ->
+        pattern.findAll(source).forEach { match ->
+            builder.addStyle(style, match.range.first, match.range.last + 1)
+        }
+    }
+    return builder.toAnnotatedString()
+}
+
+private fun completionsFor(text: String, cursor: Int): List<String> {
+    val before = text.substring(0, cursor.coerceIn(0, text.length))
+    val current = before.substringAfterLast('\n')
+    val candidates = listOf(
+        "background: ", "color: ", "width: ", "height: ", "position: ", "time: ",
+        "act as: ", "act changer: ", "work: ", "task: ", "action: ", "activity: ",
+        "receiving data: ", "sending data: ", "element:#", "file:#"
+    )
+    val prefix = current.trimStart()
+    if (prefix.isEmpty()) return emptyList()
+    return candidates.filter { it.startsWith(prefix, ignoreCase = true) }.take(5)
+}
+
 @Composable
 private fun ZStudioApp() {
     val context = androidx.compose.ui.platform.LocalContext.current
-    val projectDir = remember { File(context.filesDir, "projects/Default") }
-    val files = remember {
-        mutableStateMapOf<String, String>().apply {
-            val saved = projectDir.listFiles()?.filter { it.isFile && it.extension.equals("z", true) }
-                ?.sortedBy { it.name } ?: emptyList()
-            saved.forEach { put(it.name, runCatching { it.readText() }.getOrDefault("")) }
-            if (isEmpty()) put("index.z", STARTER)
-        }
-    }
-    var selectedFile by remember { mutableStateOf(files.keys.firstOrNull() ?: "index.z") }
-    var editorText by remember { mutableStateOf(files[selectedFile] ?: STARTER) }
+    val scope = rememberCoroutineScope()
+    val projectsRoot = remember { File(context.filesDir, "zstudio/projects").apply { mkdirs() } }
+    var projectNames by remember { mutableStateOf(listProjectNames(projectsRoot)) }
+    var currentProject by remember { mutableStateOf(projectNames.firstOrNull() ?: "MyProject") }
+    val projectDir = remember(currentProject) { File(projectsRoot, currentProject) }
+    val files = remember { mutableStateMapOf<String, String>() }
+    val folders = remember { mutableStateListOf<String>() }
+    var projectLoaded by remember { mutableStateOf(false) }
+    var loadedProject by remember { mutableStateOf("") }
+    var selectedFile by remember { mutableStateOf("index.z") }
+    var editorValue by remember { mutableStateOf(TextFieldValue(AnnotatedString(STARTER))) }
+    val editorText = editorValue.text
     var screen by remember { mutableStateOf("Editor") }
-    var showNewFile by remember { mutableStateOf(false) }
-    var newFileName by remember { mutableStateOf("home.z") }
+    var status by remember { mutableStateOf("Ready") }
     var issues by remember { mutableStateOf<List<ZIssue>>(emptyList()) }
     var checkedFile by remember { mutableStateOf("") }
-    var status by remember { mutableStateOf("Ready") }
+    var showProjectMenu by remember { mutableStateOf(false) }
+    var showProjectDialog by remember { mutableStateOf(false) }
+    var showNewFileDialog by remember { mutableStateOf(false) }
+    var showNewFolderDialog by remember { mutableStateOf(false) }
+    var showRenameDialog by remember { mutableStateOf(false) }
+    var dialogValue by remember { mutableStateOf("") }
+    var renameTarget by remember { mutableStateOf("") }
 
-    LaunchedEffect(files.toMap()) {
-        delay(250)
-        runCatching {
+    LaunchedEffect(currentProject) {
+        projectLoaded = false
+        loadedProject = ""
+        val snapshot = withContext(Dispatchers.IO) {
             projectDir.mkdirs()
-            files.forEach { (name, body) ->
-                if (name.endsWith(".z", true)) File(projectDir, name).writeText(body)
+            val loadedFiles = linkedMapOf<String, String>()
+            val loadedFolders = mutableListOf<String>()
+            projectDir.walkTopDown().forEach { item ->
+                if (item == projectDir) return@forEach
+                val relative = item.relativeTo(projectDir).invariantSeparatorsPath
+                if (item.isDirectory) loadedFolders.add(relative)
+                else if (item.isFile && item.extension.equals("z", true) && !item.name.startsWith(".")) {
+                    loadedFiles[relative] = runCatching { item.readText() }.getOrDefault("")
+                }
+            }
+            if (loadedFiles.isEmpty()) loadedFiles["index.z"] = STARTER
+            Pair(loadedFiles, loadedFolders)
+        }
+        projectNames = listProjectNames(projectsRoot)
+        files.clear()
+        files.putAll(snapshot.first)
+        folders.clear()
+        folders.addAll(snapshot.second)
+        selectedFile = files.keys.sorted().firstOrNull() ?: "index.z"
+        editorValue = TextFieldValue(highlightZ(files[selectedFile].orEmpty()))
+        issues = emptyList()
+        checkedFile = ""
+        loadedProject = currentProject
+        projectLoaded = true
+        status = "Opened project " + currentProject
+    }
+
+    LaunchedEffect(loadedProject, files.toMap(), folders.toList()) {
+        if (!projectLoaded || loadedProject != currentProject || loadedProject.isBlank()) return@LaunchedEffect
+        delay(350)
+        val saveDirectory = File(projectsRoot, loadedProject)
+        withContext(Dispatchers.IO) {
+            saveDirectory.mkdirs()
+            folders.forEach { path -> runCatching { safeChild(saveDirectory, path).mkdirs() } }
+            files.forEach { (path, body) ->
+                runCatching {
+                    val file = safeChild(saveDirectory, path)
+                    file.parentFile?.mkdirs()
+                    file.writeText(body)
+                }
             }
         }
     }
 
-    val openFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+    fun saveCurrent() {
+        files[selectedFile] = editorText
+        status = "Saved " + selectedFile
+    }
+
+    fun openProject(name: String) {
+        if (!name.matches(Regex("[A-Za-z0-9_-]{1,48}"))) return
+        saveCurrent()
+        currentProject = name
+        screen = "Editor"
+    }
+
+    fun openFile(name: String) {
+        if (!files.containsKey(name)) return
+        selectedFile = name
+        editorValue = TextFieldValue(highlightZ(files[name].orEmpty()))
+        screen = "Editor"
+        status = "Opened " + name
+    }
+
+    fun addFile(pathValue: String) {
+        val path = pathValue.trim().replace('\\', '/')
+        if (!validRelativePath(path) || files.containsKey(path)) {
+            status = "Invalid or existing .z file path"
+            return
+        }
+        val parent = path.substringBeforeLast('/', "")
+        if (parent.isNotBlank()) {
+            var cursor = ""
+            parent.split("/").forEach { part ->
+                cursor = if (cursor.isBlank()) part else cursor + "/" + part
+                if (!folders.contains(cursor)) folders.add(cursor)
+            }
+        }
+        files[path] = ""
+        openFile(path)
+        status = "Created " + path
+    }
+
+    fun addFolder(pathValue: String) {
+        val path = pathValue.trim().replace('\\', '/')
+        if (!validRelativePath(path, true) || folders.contains(path)) {
+            status = "Invalid or existing folder path"
+            return
+        }
+        folders.add(path)
+        status = "Created folder " + path
+    }
+
+    fun deletePath(path: String, isFolder: Boolean) {
+        if (isFolder) {
+            files.keys.filter { it.startsWith(path + "/") }.forEach { files.remove(it) }
+            folders.removeAll { it == path || it.startsWith(path + "/") }
+            runCatching { safeChild(projectDir, path).deleteRecursively() }
+            if (!files.containsKey(selectedFile)) openFile(files.keys.sorted().firstOrNull() ?: "index.z")
+        } else {
+            files.remove(path)
+            runCatching { safeChild(projectDir, path).delete() }
+            if (selectedFile == path) {
+                val next = files.keys.sorted().firstOrNull()
+                if (next != null) openFile(next)
+                else {
+                    files["index.z"] = STARTER
+                    openFile("index.z")
+                }
+            }
+        }
+        status = "Deleted " + path
+    }
+
+    fun renameFile(oldPath: String, newValue: String) {
+        val newPath = newValue.trim().replace('\\', '/')
+        if (!validRelativePath(newPath) || files.containsKey(newPath)) {
+            status = "Invalid or existing destination file"
+            return
+        }
+        val body = files.remove(oldPath) ?: return
+        files[newPath] = body
+        runCatching {
+            val from = safeChild(projectDir, oldPath)
+            val to = safeChild(projectDir, newPath)
+            to.parentFile?.mkdirs()
+            from.renameTo(to)
+        }
+        if (selectedFile == oldPath) openFile(newPath)
+        status = "Renamed to " + newPath
+    }
+
+    fun deleteProject(name: String) {
+        if (projectNames.size <= 1) {
+            status = "Keep at least one project"
+            return
+        }
+        runCatching { File(projectsRoot, name).deleteRecursively() }
+        projectNames = listProjectNames(projectsRoot)
+        if (currentProject == name) currentProject = projectNames.first()
+        status = "Deleted project " + name
+    }
+
+    val importFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) runCatching {
             val name = (uri.lastPathSegment ?: "imported.z").substringAfterLast('/').substringAfterLast(':')
-                .let { if (it.endsWith(".z", true)) it else "$it.z" }
+                .replace(Regex("[^A-Za-z0-9_.-]"), "_").let { if (it.endsWith(".z", true)) it else it + ".z" }
             val body = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
-                ?: error("Could not read selected file")
+                ?: error("Unable to read selected file")
             files[name] = body
-            selectedFile = name
-            editorText = body
-            status = "Imported $name"
-            Toast.makeText(context, "Imported $name", Toast.LENGTH_SHORT).show()
+            openFile(name)
+            status = "Imported " + name
         }.onFailure {
             Toast.makeText(context, it.message ?: "Import failed", Toast.LENGTH_LONG).show()
         }
@@ -153,31 +370,56 @@ private fun ZStudioApp() {
     val exportFile = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
         if (uri != null) runCatching {
             context.contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { it.write(editorText) }
-                ?: error("Could not write the selected destination")
-            status = "Exported $selectedFile"
-            Toast.makeText(context, "File exported", Toast.LENGTH_SHORT).show()
-        }.onFailure {
-            Toast.makeText(context, it.message ?: "Export failed", Toast.LENGTH_LONG).show()
-        }
+                ?: error("Unable to export file")
+            status = "Exported " + selectedFile
+        }.onFailure { Toast.makeText(context, it.message ?: "Export failed", Toast.LENGTH_LONG).show() }
+    }
+    val exportProject = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
+        if (uri != null) runCatching {
+            context.contentResolver.openOutputStream(uri)?.use { raw ->
+                ZipOutputStream(raw).use { zip ->
+                    files.toSortedMap().forEach { (path, body) ->
+                        zip.putNextEntry(ZipEntry(currentProject + "/" + path))
+                        zip.write(body.toByteArray(Charsets.UTF_8))
+                        zip.closeEntry()
+                    }
+                }
+            } ?: error("Unable to create project archive")
+            status = "Exported project ZIP"
+        }.onFailure { Toast.makeText(context, it.message ?: "Project export failed", Toast.LENGTH_LONG).show() }
     }
 
-    fun selectFile(name: String) {
-        selectedFile = name
-        editorText = files[name].orEmpty()
-        screen = "Editor"
-        status = "Opened $name"
-    }
     fun checkCurrentFile() {
-        files[selectedFile] = editorText
+        saveCurrent()
         issues = validateZStructure(editorText)
         checkedFile = selectedFile
-        status = if (issues.isEmpty()) "No structural errors found" else issues.size.toString() + " issue(s) found"
-        screen = "Output"
+        status = if (issues.isEmpty()) "No structural errors" else issues.size.toString() + " issue(s)"
+        screen = "Problems"
+    }
+
+    fun createProject(nameValue: String) {
+        val name = nameValue.trim()
+        if (!name.matches(Regex("[A-Za-z0-9_-]{1,48}"))) {
+            status = "Project name: English letters, numbers, _ and - only"
+            return
+        }
+        if (!File(projectsRoot, name).exists()) {
+            File(projectsRoot, name).mkdirs()
+            projectNames = listProjectNames(projectsRoot)
+            currentProject = name
+            status = "Created project " + name
+        } else status = "Project already exists"
+    }
+
+    fun openTermux() {
+        val launch = context.packageManager.getLaunchIntentForPackage("com.termux")
+        if (launch != null) context.startActivity(launch)
+        else Toast.makeText(context, "Install Termux first, then set up Kali NetHunter Rootless.", Toast.LENGTH_LONG).show()
     }
 
     Column(Modifier.fillMaxSize().background(Bg)) {
         Row(
-            Modifier.fillMaxWidth().background(Panel).padding(horizontal = 16.dp, vertical = 13.dp),
+            Modifier.fillMaxWidth().background(Panel).padding(horizontal = 14.dp, vertical = 11.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(Modifier.size(36.dp).background(Accent, RoundedCornerShape(11.dp)), contentAlignment = Alignment.Center) {
@@ -186,160 +428,263 @@ private fun ZStudioApp() {
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 Text("Z Studio", color = TextMain, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                Text("Z Language IDE", color = TextMuted, fontSize = 11.sp)
+                Text("Native Android IDE", color = TextMuted, fontSize = 10.sp)
             }
-            IconButton(onClick = { openFile.launch(arrayOf("text/plain", "application/octet-stream")) }) {
-                Icon(Icons.Default.FolderOpen, contentDescription = "Import .z file", tint = TextMuted)
+            Box {
+                OutlinedButton(onClick = { showProjectMenu = true }, contentPadding = PaddingValues(horizontal = 9.dp, vertical = 5.dp)) {
+                    Icon(Icons.Default.Folder, contentDescription = null, modifier = Modifier.size(15.dp))
+                    Spacer(Modifier.width(5.dp))
+                    Text(currentProject, fontSize = 11.sp)
+                }
+                DropdownMenu(expanded = showProjectMenu, onDismissRequest = { showProjectMenu = false }) {
+                    projectNames.forEach { name ->
+                        DropdownMenuItem(text = { Text(name) }, onClick = {
+                            showProjectMenu = false
+                            openProject(name)
+                        })
+                    }
+                    Divider()
+                    DropdownMenuItem(text = { Text("Manage projects…") }, onClick = {
+                        showProjectMenu = false
+                        showProjectDialog = true
+                        screen = "Projects"
+                    })
+                }
             }
-            IconButton(onClick = {
-                files[selectedFile] = editorText
-                status = "Saved on this device"
-                Toast.makeText(context, "Saved on this device", Toast.LENGTH_SHORT).show()
-            }) {
+            IconButton(onClick = { saveCurrent() }) {
                 Icon(Icons.Default.Save, contentDescription = "Save", tint = Green)
             }
-        }
-
-        Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("PROJECT", color = TextMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                Text("Default Project", color = TextMain, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-            }
-            OutlinedButton(onClick = { exportFile.launch(selectedFile) }, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)) {
-                Text("Export", fontSize = 12.sp)
-            }
-            Spacer(Modifier.width(7.dp))
-            Button(onClick = { checkCurrentFile() }, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 7.dp)) {
-                Icon(Icons.Default.BugReport, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(5.dp))
-                Text("Check", fontSize = 12.sp)
+            IconButton(onClick = { importFile.launch(arrayOf("text/plain", "application/octet-stream")) }) {
+                Icon(Icons.Default.FolderOpen, contentDescription = "Import .z", tint = TextMuted)
             }
         }
 
         Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            files.keys.sorted().forEach { name ->
-                val selected = name == selectedFile
-                Surface(
-                    color = if (selected) Panel2 else Bg,
-                    shape = RoundedCornerShape(topStart = 9.dp, topEnd = 9.dp),
-                    modifier = Modifier.padding(end = 4.dp).clickable { selectFile(name) }
-                ) {
-                    Text(name, color = if (selected) TextMain else TextMuted, fontSize = 12.sp,
-                        modifier = Modifier.padding(horizontal = 13.dp, vertical = 9.dp))
+            Column(Modifier.weight(1f)) {
+                Text("WORKSPACE / " + currentProject, color = TextMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                Text(selectedFile, color = TextMain, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            }
+            TextButton(onClick = { exportFile.launch(selectedFile.substringAfterLast('/')) }) { Text("Export file", fontSize = 11.sp) }
+            TextButton(onClick = { exportProject.launch(currentProject + ".zip") }) { Text("Project ZIP", fontSize = 11.sp) }
+        }
+
+        if (screen == "Editor") {
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp)) {
+                files.keys.sorted().forEach { path ->
+                    val active = path == selectedFile
+                    Surface(
+                        color = if (active) Panel2 else Bg,
+                        shape = RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp),
+                        modifier = Modifier.padding(end = 4.dp).clickable { openFile(path) }
+                    ) {
+                        Text(path, color = if (active) TextMain else TextMuted, fontSize = 11.sp,
+                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 8.dp))
+                    }
                 }
             }
         }
 
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when (screen) {
-                "Editor" -> CodeEditor(editorText, onTextChange = {
-                    editorText = it
-                    files[selectedFile] = it
-                    status = "Editing $selectedFile"
-                })
-                "Preview" -> PreviewScreen(editorText)
-                "Files" -> FilesScreen(
-                    names = files.keys.sorted(),
-                    selected = selectedFile,
-                    onSelect = { selectFile(it) },
-                    onAdd = { newFileName = "page" + (files.size + 1) + ".z"; showNewFile = true },
-                    onDelete = { name ->
-                        if (name != "index.z" && files.size > 1) {
-                            files.remove(name)
-                            if (selectedFile == name) selectFile(files.keys.first())
-                            status = "Deleted $name"
-                        } else status = "Keep at least index.z in the project"
-                    },
-                    onImport = { openFile.launch(arrayOf("text/plain", "application/octet-stream")) }
+                "Editor" -> CodeEditor(
+                    value = editorValue,
+                    onValueChange = { next ->
+                        editorValue = TextFieldValue(highlightZ(next.text), next.selection, next.composition)
+                        files[selectedFile] = next.text
+                        status = "Editing " + selectedFile
+                    }
                 )
-                else -> OutputScreen(issues, checkedFile)
+                "Projects" -> ProjectManager(
+                    projects = projectNames,
+                    current = currentProject,
+                    onOpen = { openProject(it); screen = "Editor" },
+                    onCreate = { dialogValue = "Project" ; showProjectDialog = true },
+                    onDelete = { deleteProject(it) },
+                    onRename = { old, new ->
+                        val clean = new.trim()
+                        if (clean.matches(Regex("[A-Za-z0-9_-]{1,48}")) && !File(projectsRoot, clean).exists()) {
+                            File(projectsRoot, old).renameTo(File(projectsRoot, clean))
+                            projectNames = listProjectNames(projectsRoot)
+                            if (currentProject == old) currentProject = clean
+                            status = "Renamed project"
+                        } else status = "Invalid or existing project name"
+                    }
+                )
+                "Files" -> ProjectFiles(
+                    files = files.keys.sorted(),
+                    folders = folders.toList().sorted(),
+                    selected = selectedFile,
+                    onOpen = { openFile(it) },
+                    onNewFile = { dialogValue = ""; showNewFileDialog = true },
+                    onNewFolder = { dialogValue = ""; showNewFolderDialog = true },
+                    onDeleteFile = { deletePath(it, false) },
+                    onDeleteFolder = { deletePath(it, true) },
+                    onRenameFile = { renameTarget = it; dialogValue = it; showRenameDialog = true }
+                )
+                "Preview" -> PreviewScreen(editorText)
+                "Terminal" -> TerminalScreen(
+                    projectDir = projectDir,
+                    onOpenTermux = { openTermux() },
+                    onOpenKaliGuide = {
+                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.kali.org/docs/nethunter/nethunter-rootless/")))
+                    }
+                )
+                else -> ProblemsScreen(issues, checkedFile, editorText) { checkCurrentFile() }
             }
         }
 
         Surface(color = Panel) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 13.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(7.dp).background(if (issues.isEmpty()) Green else Red, RoundedCornerShape(50)))
                 Spacer(Modifier.width(7.dp))
-                Text(status, color = TextMuted, fontSize = 11.sp, modifier = Modifier.weight(1f))
-                Text("Z  •  " + files.size + " FILES", color = TextMuted, fontSize = 10.sp)
+                Text(status, color = TextMuted, fontSize = 10.sp, modifier = Modifier.weight(1f))
+                Text(files.size.toString() + " FILES", color = TextMuted, fontSize = 10.sp)
             }
         }
 
         NavigationBar(containerColor = Panel, tonalElevation = 0.dp) {
-            listOf(
+            val items = listOf(
                 Triple("Editor", Icons.Default.Code, "Code"),
-                Triple("Preview", Icons.Default.Visibility, "Preview"),
                 Triple("Files", Icons.Default.Folder, "Files"),
-                Triple("Output", Icons.Default.BugReport, "Output")
-            ).forEach { item ->
+                Triple("Preview", Icons.Default.Visibility, "Preview"),
+                Triple("Terminal", Icons.Default.Terminal, "Terminal"),
+                Triple("Problems", Icons.Default.BugReport, "Check")
+            )
+            items.forEach { item ->
                 NavigationBarItem(
                     selected = screen == item.first,
                     onClick = {
-                        if (item.first == "Output" && checkedFile.isEmpty()) checkCurrentFile()
-                        else screen = item.first
+                        if (item.first == "Problems") checkCurrentFile() else screen = item.first
                     },
                     icon = { Icon(item.second, contentDescription = item.first) },
-                    label = { Text(item.third, fontSize = 10.sp) }
+                    label = { Text(item.third, fontSize = 9.sp) }
                 )
             }
         }
     }
 
-    if (showNewFile) {
+    if (showProjectDialog) {
+        val createMode = dialogValue == "Project"
         AlertDialog(
-            onDismissRequest = { showNewFile = false },
-            title = { Text("Create Z file") },
+            onDismissRequest = { showProjectDialog = false; dialogValue = "" },
+            title = { Text(if (createMode) "Create project" else "Manage projects") },
             text = {
-                OutlinedTextField(value = newFileName, onValueChange = { newFileName = it }, singleLine = true, label = { Text("File name") })
+                if (createMode) {
+                    OutlinedTextField(value = dialogValue.removePrefix("Project").trim(), onValueChange = { dialogValue = "Project " + it },
+                        singleLine = true, label = { Text("Project name") })
+                } else {
+                    Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
+                        projectNames.forEach { name ->
+                            Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text(name, color = TextMain, modifier = Modifier.weight(1f))
+                                TextButton(onClick = { openProject(name); showProjectDialog = false; screen = "Editor" }) { Text("Open") }
+                                TextButton(onClick = { deleteProject(name) }) { Text("Delete", color = Red) }
+                            }
+                        }
+                        OutlinedTextField(value = dialogValue, onValueChange = { dialogValue = it }, singleLine = true,
+                            label = { Text("New project name") })
+                    }
+                }
             },
             confirmButton = {
                 TextButton(onClick = {
-                    val clean = newFileName.trim().let { if (it.endsWith(".z", true)) it else "$it.z" }
-                    if (clean.matches(Regex("[A-Za-z0-9_-]+\\.z")) && !files.containsKey(clean)) {
-                        files[clean] = ""
-                        selectFile(clean)
-                        status = "Created $clean"
-                        showNewFile = false
-                    } else Toast.makeText(context, "Use a unique valid file name", Toast.LENGTH_SHORT).show()
-                }) { Text("Create") }
+                    if (createMode) createProject(dialogValue.removePrefix("Project").trim())
+                    else if (dialogValue.isNotBlank()) {
+                        val newName = dialogValue
+                        val old = currentProject
+                        if (newName.matches(Regex("[A-Za-z0-9_-]{1,48}")) && !File(projectsRoot, newName).exists()) {
+                            File(projectsRoot, old).renameTo(File(projectsRoot, newName))
+                            projectNames = listProjectNames(projectsRoot)
+                            currentProject = newName
+                        }
+                    }
+                    showProjectDialog = false
+                    dialogValue = ""
+                    screen = "Editor"
+                }) { Text(if (createMode) "Create" else "Done") }
             },
-            dismissButton = { TextButton(onClick = { showNewFile = false }) { Text("Cancel") } }
+            dismissButton = { TextButton(onClick = { showProjectDialog = false; dialogValue = "" }) { Text("Cancel") } }
+        )
+    }
+
+    if (showNewFileDialog || showNewFolderDialog || showRenameDialog) {
+        val title = when {
+            showNewFileDialog -> "New Z file (e.g. src/home.z)"
+            showNewFolderDialog -> "New folder (e.g. src/components)"
+            else -> "Rename file"
+        }
+        AlertDialog(
+            onDismissRequest = { showNewFileDialog = false; showNewFolderDialog = false; showRenameDialog = false },
+            title = { Text(title) },
+            text = {
+                OutlinedTextField(value = dialogValue, onValueChange = { dialogValue = it }, singleLine = true,
+                    label = { Text("Relative path") })
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    when {
+                        showNewFileDialog -> addFile(dialogValue)
+                        showNewFolderDialog -> addFolder(dialogValue)
+                        showRenameDialog -> renameFile(renameTarget, dialogValue)
+                    }
+                    showNewFileDialog = false; showNewFolderDialog = false; showRenameDialog = false
+                    dialogValue = ""
+                }) { Text("Save") }
+            },
+            dismissButton = { TextButton(onClick = {
+                showNewFileDialog = false; showNewFolderDialog = false; showRenameDialog = false
+            }) { Text("Cancel") }
         )
     }
 }
 
 @Composable
-private fun CodeEditor(value: String, onTextChange: (String) -> Unit) {
+private fun CodeEditor(value: TextFieldValue, onValueChange: (TextFieldValue) -> Unit) {
+    val completions = remember(value.text, value.selection.end) { completionsFor(value.text, value.selection.end) }
     Column(Modifier.fillMaxSize().background(Color(0xFF10141E))) {
-        Row(Modifier.fillMaxWidth().background(Panel).padding(horizontal = 14.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().background(Panel).padding(horizontal = 13.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Z SOURCE", color = Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.weight(1f))
-            Text("UTF-8  •  .z", color = TextMuted, fontSize = 10.sp)
+            Text("Syntax colors  •  Auto-complete", color = TextMuted, fontSize = 9.sp)
         }
-        Row(Modifier.fillMaxSize().padding(top = 8.dp)) {
-            val lineCount = value.count { it == '\n' } + 1
-            Column(
-                Modifier.width(42.dp).fillMaxHeight().verticalScroll(rememberScrollState()).padding(end = 8.dp),
-                horizontalAlignment = Alignment.End
-            ) {
+        if (completions.isNotEmpty()) {
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 7.dp, vertical = 4.dp)) {
+                completions.forEach { completion ->
+                    Surface(color = Panel2, shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier.padding(horizontal = 3.dp).clickable {
+                            val start = value.text.substring(0, value.selection.start).lastIndexOf('\n') + 1
+                            val end = value.selection.start
+                            val updated = value.text.substring(0, start) + completion + value.text.substring(end)
+                            val cursor = start + completion.length
+                            onValueChange(TextFieldValue(highlightZ(updated), androidx.compose.ui.text.TextRange(cursor)))
+                        }) {
+                        Text(completion.trimEnd(), color = Blue, fontSize = 10.sp, modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp))
+                    }
+                }
+            }
+        }
+        Row(Modifier.fillMaxSize().padding(top = 5.dp)) {
+            val lineCount = value.text.count { it == '\n' } + 1
+            Column(Modifier.width(39.dp).fillMaxHeight().verticalScroll(rememberScrollState()).padding(end = 7.dp),
+                horizontalAlignment = Alignment.End) {
                 repeat(lineCount) { index ->
                     Text((index + 1).toString(), color = Color(0xFF59647A), fontSize = 12.sp,
-                        fontFamily = FontFamily.Monospace, modifier = Modifier.height(22.dp))
+                        fontFamily = FontFamily.Monospace, modifier = Modifier.height(22.sp.value.dp))
                 }
             }
             BasicTextField(
                 value = value,
-                onValueChange = onTextChange,
-                modifier = Modifier.fillMaxSize().padding(end = 12.dp),
-                textStyle = TextStyle(color = Color(0xFFE2E7F2), fontSize = 13.sp, lineHeight = 22.sp, fontFamily = FontFamily.Monospace),
+                onValueChange = onValueChange,
+                modifier = Modifier.fillMaxSize().padding(end = 10.dp),
+                textStyle = TextStyle(color = TextMain, fontSize = 13.sp, lineHeight = 22.sp, fontFamily = FontFamily.Monospace),
                 cursorBrush = androidx.compose.ui.graphics.SolidColor(Accent),
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None),
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, imeAction = ImeAction.Default),
                 decorationBox = { inner ->
                     Box(Modifier.fillMaxSize()) {
-                        if (value.isEmpty()) Text("Write your Z code here…", color = TextMuted, fontFamily = FontFamily.Monospace, fontSize = 13.sp)
+                        if (value.text.isEmpty()) Text("Write Z code here…", color = TextMuted, fontFamily = FontFamily.Monospace, fontSize = 13.sp)
                         inner()
                     }
                 }
@@ -349,63 +694,215 @@ private fun CodeEditor(value: String, onTextChange: (String) -> Unit) {
 }
 
 @Composable
-private fun FilesScreen(
-    names: List<String>,
-    selected: String,
-    onSelect: (String) -> Unit,
-    onAdd: () -> Unit,
+private fun ProjectManager(
+    projects: List<String>,
+    current: String,
+    onOpen: (String) -> Unit,
+    onCreate: () -> Unit,
     onDelete: (String) -> Unit,
-    onImport: () -> Unit
+    onRename: (String, String) -> Unit
 ) {
+    var renameName by remember { mutableStateOf("") }
+    var renameTarget by remember { mutableStateOf("") }
+    var renameDialog by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().padding(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("Project Explorer", color = TextMain, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                Text("Local Z source files", color = TextMuted, fontSize = 12.sp)
+                Text("Project Workspace", color = TextMain, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                Text("Create and switch between independent projects", color = TextMuted, fontSize = 11.sp)
             }
-            IconButton(onClick = onImport) { Icon(Icons.Default.FolderOpen, contentDescription = "Import", tint = TextMuted) }
-            IconButton(onClick = onAdd) { Icon(Icons.Default.Add, contentDescription = "New file", tint = Accent) }
+            Button(onClick = onCreate) { Icon(Icons.Default.Add, null); Text("New") }
         }
         Spacer(Modifier.height(12.dp))
-        names.forEach { name ->
-            Surface(color = if (selected == name) Panel2 else Panel, shape = RoundedCornerShape(12.dp),
-                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).clickable { onSelect(name) }) {
-                Row(Modifier.padding(horizontal = 13.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.Code, contentDescription = null, tint = Accent, modifier = Modifier.size(18.dp))
+        projects.forEach { project ->
+            Surface(color = if (project == current) Panel2 else Panel, shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.Folder, null, tint = Accent)
                     Spacer(Modifier.width(10.dp))
-                    Text(name, color = TextMain, fontSize = 13.sp, modifier = Modifier.weight(1f))
-                    IconButton(onClick = { onDelete(name) }, modifier = Modifier.size(32.dp)) {
-                        Icon(Icons.Default.Delete, contentDescription = "Delete " + name, tint = TextMuted, modifier = Modifier.size(16.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(project, color = TextMain, fontWeight = FontWeight.SemiBold)
+                        Text(if (project == current) "Current project" else "Local workspace", color = TextMuted, fontSize = 10.sp)
                     }
+                    TextButton(onClick = { onOpen(project) }) { Text("Open") }
+                    IconButton(onClick = { renameTarget = project; renameName = project; renameDialog = true }) { Icon(Icons.Default.Edit, null, tint = TextMuted) }
+                    IconButton(onClick = { onDelete(project) }) { Icon(Icons.Default.Delete, null, tint = Red) }
                 }
             }
         }
-        Spacer(Modifier.height(12.dp))
-        Text("Files are stored locally in the app's private project folder.", color = TextMuted, fontSize = 11.sp)
+    }
+    if (renameDialog) {
+        AlertDialog(onDismissRequest = { renameDialog = false }, title = { Text("Rename project") },
+            text = { OutlinedTextField(value = renameName, onValueChange = { renameName = it }, singleLine = true) },
+            confirmButton = { TextButton(onClick = { onRename(renameTarget, renameName); renameDialog = false }) { Text("Rename") } },
+            dismissButton = { TextButton(onClick = { renameDialog = false }) { Text("Cancel") } })
     }
 }
 
 @Composable
-private fun OutputScreen(issues: List<ZIssue>, file: String) {
-    Column(Modifier.fillMaxSize().padding(16.dp)) {
-        Text("Diagnostics", color = TextMain, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-        Text(if (file.isBlank()) "Run Check to inspect the current file." else "Structural check • " + file, color = TextMuted, fontSize = 12.sp)
-        Spacer(Modifier.height(14.dp))
-        if (file.isNotBlank() && issues.isEmpty()) {
-            Surface(color = Color(0xFF123126), shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(14.dp)) {
-                    Text("✓  No structural syntax errors found", color = Green, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                    Spacer(Modifier.height(5.dp))
-                    Text("This mobile check validates tag nesting and statement punctuation. It is not yet the full Z compiler.",
-                        color = Color(0xFFB8D9CC), fontSize = 11.sp)
+private fun ProjectFiles(
+    files: List<String>,
+    folders: List<String>,
+    selected: String,
+    onOpen: (String) -> Unit,
+    onNewFile: () -> Unit,
+    onNewFolder: () -> Unit,
+    onDeleteFile: (String) -> Unit,
+    onDeleteFolder: (String) -> Unit,
+    onRenameFile: (String) -> Unit
+) {
+    Column(Modifier.fillMaxSize().padding(14.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("File Explorer", color = TextMain, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                Text("Folders, nested files and project source", color = TextMuted, fontSize = 11.sp)
+            }
+            IconButton(onClick = onNewFolder) { Icon(Icons.Default.CreateNewFolder, null, tint = Accent) }
+            IconButton(onClick = onNewFile) { Icon(Icons.Default.Add, null, tint = Accent) }
+        }
+        Divider(color = Color(0xFF293044))
+        LazyColumn(Modifier.fillMaxSize()) {
+            items(folders, key = { "dir:" + it }) { folder ->
+                Row(Modifier.fillMaxWidth().padding(start = (8 + folder.count { it == '/' } * 12).dp, top = 4.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.Folder, null, tint = Color(0xFFE8B866), modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(folder, color = TextMuted, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                    IconButton(onClick = { onDeleteFolder(folder) }, modifier = Modifier.size(32.dp)) {
+                        Icon(Icons.Default.Delete, null, tint = Red, modifier = Modifier.size(15.dp))
+                    }
                 }
             }
-        } else issues.forEach { issue ->
-            Surface(color = Color(0xFF321C27), shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-                Row(Modifier.padding(12.dp), verticalAlignment = Alignment.Top) {
-                    Text("L" + issue.line, color = Red, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                    Spacer(Modifier.width(10.dp))
-                    Text(issue.message, color = TextMain, fontSize = 12.sp)
+            items(files, key = { "file:" + it }) { path ->
+                Row(Modifier.fillMaxWidth().background(if (path == selected) Panel2 else Color.Transparent,
+                    RoundedCornerShape(8.dp)).clickable { onOpen(path) }
+                    .padding(start = (8 + path.count { it == '/' } * 12).dp, end = 4.dp, top = 3.dp, bottom = 3.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.Code, null, tint = if (path == selected) Accent else Blue, modifier = Modifier.size(17.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(path, color = if (path == selected) TextMain else TextMuted, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                    IconButton(onClick = { onRenameFile(path) }, modifier = Modifier.size(30.dp)) {
+                        Icon(Icons.Default.Edit, null, tint = TextMuted, modifier = Modifier.size(14.dp))
+                    }
+                    IconButton(onClick = { onDeleteFile(path) }, modifier = Modifier.size(30.dp)) {
+                        Icon(Icons.Default.Delete, null, tint = Red, modifier = Modifier.size(14.dp))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TerminalScreen(projectDir: File, onOpenTermux: () -> Unit, onOpenKaliGuide: () -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var command by remember { mutableStateOf("") }
+    var output by remember { mutableStateOf("Z Studio local shell\nAndroid app sandbox • project directory only\nType help for basic commands.\n") }
+    var busy by remember { mutableStateOf(false) }
+    var workingDir by remember(projectDir) { mutableStateOf(projectDir.canonicalFile) }
+    val scope = rememberCoroutineScope()
+
+    fun runCommand() {
+        val raw = command.trim()
+        if (raw.isEmpty() || busy) return
+        command = ""
+        output += "\n$ " + raw + "\n"
+        scope.launch {
+            busy = true
+            try {
+                val result = withContext(Dispatchers.IO) {
+                    when {
+                        raw == "help" -> "Commands: pwd, ls, cd PATH, cat FILE, mkdir NAME, touch FILE, echo TEXT, uname, clear\nThis is Android's restricted app shell, not Kali Linux."
+                        raw == "clear" -> "__CLEAR__"
+                        raw == "pwd" -> workingDir.absolutePath
+                        raw == "uname" -> "Android " + android.os.Build.VERSION.RELEASE + " (" + android.os.Build.SUPPORTED_ABIS.firstOrNull().orEmpty() + ")"
+                        raw == "cd" || raw.startsWith("cd ") -> {
+                            val target = raw.removePrefix("cd").trim().ifEmpty { projectDir.absolutePath }
+                            val next = if (File(target).isAbsolute) File(target) else File(workingDir, target)
+                            val canonical = next.canonicalFile
+                            if ((canonical.path == projectDir.canonicalPath || canonical.path.startsWith(projectDir.canonicalPath + File.separator)) && canonical.isDirectory) {
+                                workingDir = canonical
+                                "Changed directory to " + canonical.relativeTo(projectDir).invariantSeparatorsPath
+                            } else "cd: directory not found or outside current project"
+                        }
+                        else -> {
+                            val outputFile = File(context.cacheDir, "zstudio-terminal-" + System.nanoTime() + ".txt")
+                            try {
+                                val process = ProcessBuilder("/system/bin/sh", "-c", raw)
+                                    .directory(workingDir)
+                                    .redirectErrorStream(true)
+                                    .redirectOutput(outputFile)
+                                    .start()
+                                val ended = process.waitFor(12, TimeUnit.SECONDS)
+                                if (!ended) {
+                                    process.destroyForcibly()
+                                    "Command timed out after 12 seconds."
+                                } else {
+                                    val resultText = runCatching { outputFile.readText().take(12000) }.getOrDefault("")
+                                    resultText.ifBlank { "Process exited with code " + process.exitValue() }
+                                }
+                            } finally {
+                                outputFile.delete()
+                            }
+                        }
+                    }
+                }
+                output = if (result == "__CLEAR__") "" else (output + result + "\n").takeLast(24000)
+            } catch (error: Exception) {
+                output += (error.message ?: "Command failed") + "\n"
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    Column(Modifier.fillMaxSize().padding(12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Integrated Terminal", color = TextMain, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                Text(workingDir.relativeTo(projectDir).invariantSeparatorsPath.let { if (it.isBlank()) "/" else "/" + it },
+                    color = Green, fontSize = 10.sp)
+            }
+            OutlinedButton(onClick = onOpenTermux, contentPadding = PaddingValues(horizontal = 9.dp, vertical = 5.dp)) {
+                Icon(Icons.Default.Terminal, null, modifier = Modifier.size(15.dp)); Text("Termux / Kali", fontSize = 10.sp)
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Surface(color = Color(0xFF06090E), shape = RoundedCornerShape(10.dp), modifier = Modifier.weight(1f).fillMaxWidth()) {
+            Text(output, color = Color(0xFFB8E6C9), fontFamily = FontFamily.Monospace, fontSize = 11.sp,
+                modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(10.dp))
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            BasicTextField(
+                value = command,
+                onValueChange = { command = it },
+                modifier = Modifier.weight(1f).background(Panel2, RoundedCornerShape(9.dp)).padding(12.dp),
+                textStyle = TextStyle(color = TextMain, fontFamily = FontFamily.Monospace, fontSize = 12.sp),
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                keyboardActions = KeyboardActions(onSend = { runCommand() }),
+                cursorBrush = androidx.compose.ui.graphics.SolidColor(Accent),
+                decorationBox = { inner ->
+                    Box {
+                        if (command.isEmpty()) Text("command…", color = TextMuted, fontSize = 12.sp)
+                        inner()
+                    }
+                }
+            )
+            Spacer(Modifier.width(7.dp))
+            Button(onClick = { runCommand() }, enabled = !busy) {
+                if (busy) Text("…") else Icon(Icons.Default.PlayArrow, "Run")
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Surface(color = Color(0xFF30291C), shape = RoundedCornerShape(9.dp), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(10.dp)) {
+                Text("Kali Linux environment", color = Color(0xFFFFD28A), fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                Text("Kali rootfs is not bundled inside this APK. Open Termux and use the official NetHunter Rootless setup to install Kali with PRoot.",
+                    color = Color(0xFFD8CBAF), fontSize = 10.sp)
+                TextButton(onClick = onOpenKaliGuide, contentPadding = PaddingValues(0.dp)) {
+                    Text("Official Kali setup guide", color = Blue, fontSize = 10.sp)
                 }
             }
         }
@@ -415,11 +912,11 @@ private fun OutputScreen(issues: List<ZIssue>, file: String) {
 @Composable
 private fun PreviewScreen(source: String) {
     val roots = remember(source) { parsePreviewTree(source) }
-    Column(Modifier.fillMaxSize().padding(16.dp)) {
+    Column(Modifier.fillMaxSize().padding(14.dp)) {
         Text("Live Preview", color = TextMain, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-        Text("Static visual preview of supported elements", color = TextMuted, fontSize = 12.sp)
-        Spacer(Modifier.height(14.dp))
-        Surface(color = Color(0xFF090B10), shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxSize()) {
+        Text("Updates as you edit • supported visual elements only", color = TextMuted, fontSize = 11.sp)
+        Spacer(Modifier.height(12.dp))
+        Surface(color = Color(0xFF090B10), shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp)) {
                 roots.forEach { PreviewNode(it) }
                 if (roots.isEmpty()) Text("No previewable elements found.", color = TextMuted, modifier = Modifier.padding(14.dp))
@@ -438,31 +935,59 @@ private fun PreviewNode(node: ZNode) {
     val fg = parseColorOr(node.props["color"], TextMain)
     val isText = tag in listOf("h1", "h2", "h3", "p", "text", "label", "span")
     when {
-        isText -> Text(
-            text.ifBlank { tag }, color = fg,
+        isText -> Text(text.ifBlank { tag }, color = fg,
             fontSize = (node.props["font size"]?.filter { it.isDigit() }?.toIntOrNull() ?: if (tag == "h1") 23 else 14).coerceIn(10, 32).sp,
             fontWeight = if (tag.startsWith("h")) FontWeight.Bold else FontWeight.Normal,
-            modifier = Modifier.fillMaxWidth().padding(padding.dp)
-        )
+            modifier = Modifier.fillMaxWidth().padding(padding.dp))
         tag == "button" -> Button(onClick = {}, modifier = Modifier.fillMaxWidth().padding(padding.dp), shape = RoundedCornerShape(radius.dp)) {
             Text(text.ifBlank { "Button" }, color = fg)
         }
         tag == "input" -> Surface(color = Panel2, shape = RoundedCornerShape(radius.dp), modifier = Modifier.fillMaxWidth().padding(padding.dp)) {
             Text(node.props["placeholder"] ?: "Input field", color = TextMuted, modifier = Modifier.padding(13.dp), fontSize = 13.sp)
         }
-        tag == "image" || tag == "img" || tag == "video" || tag == "audio" -> Surface(
-            color = Panel2, shape = RoundedCornerShape(radius.dp),
-            modifier = Modifier.fillMaxWidth().padding(padding.dp).height(76.dp)
-        ) {
+        tag in listOf("image", "img", "video", "audio") -> Surface(color = Panel2, shape = RoundedCornerShape(radius.dp),
+            modifier = Modifier.fillMaxWidth().padding(padding.dp).height(76.dp)) {
             Box(contentAlignment = Alignment.Center) { Text(tag.uppercase() + " PREVIEW", color = TextMuted, fontSize = 11.sp) }
         }
-        else -> Column(
-            Modifier.fillMaxWidth().padding(vertical = 3.dp).background(bg, RoundedCornerShape(radius.dp))
-                .border(1.dp, Color(0x223D4960), RoundedCornerShape(radius.dp)).padding(padding.dp)
-        ) {
+        else -> Column(Modifier.fillMaxWidth().padding(vertical = 3.dp).background(bg, RoundedCornerShape(radius.dp))
+            .border(1.dp, Color(0x223D4960), RoundedCornerShape(radius.dp)).padding(padding.dp)) {
             if (text.isNotBlank()) Text(text, color = fg, fontSize = 13.sp)
             node.children.forEach { PreviewNode(it) }
         }
+    }
+}
+
+@Composable
+private fun ProblemsScreen(issues: List<ZIssue>, file: String, source: String, onCheck: () -> Unit) {
+    Column(Modifier.fillMaxSize().padding(14.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Diagnostics", color = TextMain, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                Text(if (file.isBlank()) "Current file has not been checked" else file, color = TextMuted, fontSize = 11.sp)
+            }
+            Button(onClick = onCheck) { Text("Check") }
+        }
+        Spacer(Modifier.height(10.dp))
+        if (file.isNotBlank() && issues.isEmpty()) {
+            Surface(color = Color(0xFF123126), shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(13.dp)) {
+                    Text("✓  No structural syntax errors found", color = Green, fontWeight = FontWeight.SemiBold)
+                    Text("The current Android checker validates tag nesting and statement punctuation. It is not the full Z compiler/runtime.",
+                        color = Color(0xFFB8D9CC), fontSize = 10.sp)
+                }
+            }
+        } else issues.forEach { issue ->
+            Surface(color = Color(0xFF321C27), shape = RoundedCornerShape(9.dp), modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+                Row(Modifier.padding(10.dp), verticalAlignment = Alignment.Top) {
+                    Text("L" + issue.line, color = Red, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                    Spacer(Modifier.width(9.dp))
+                    Text(issue.message, color = TextMain, fontSize = 11.sp)
+                }
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+        Text("Current source snapshot", color = TextMuted, fontSize = 10.sp)
+        Text(source.take(1600), color = TextMuted, fontFamily = FontFamily.Monospace, fontSize = 10.sp)
     }
 }
 
@@ -507,21 +1032,20 @@ private fun parsePreviewTree(source: String): List<ZNode> {
         }
         val property = propertyPattern.matchEntire(line)
         if (property != null && stack.isNotEmpty()) {
-            stack.last().props[property.groupValues[1].trim().lowercase()] =
-                property.groupValues[2].trim().trim('"', '\'')
+            stack.last().props[property.groupValues[1].trim().lowercase()] = property.groupValues[2].trim().trim('"', '\'')
         }
     }
     return roots
 }
 
 private fun validateZStructure(source: String): List<ZIssue> {
-    val issues = mutableListOf<ZIssue>()
+    val problems = mutableListOf<ZIssue>()
     val stack = mutableListOf<Pair<String, Int>>()
     val tagPattern = Regex("^([A-Za-z][A-Za-z0-9]*)(\\.+)$")
     val propertyPattern = Regex("^[A-Za-z][A-Za-z ]*:\\s*.*\\.$")
     source.lines().forEachIndexed { index, raw ->
         val line = raw.trim()
-        val lineNo = index + 1
+        val lineNumber = index + 1
         if (line.isBlank() || line.startsWith("//")) return@forEachIndexed
         val tag = tagPattern.matchEntire(line)
         if (tag != null) {
@@ -530,17 +1054,17 @@ private fun validateZStructure(source: String): List<ZIssue> {
             val current = stack.lastOrNull()
             if (current != null && current.second == depth) {
                 if (current.first == name) stack.removeAt(stack.lastIndex)
-                else issues.add(ZIssue(lineNo, "Mismatched closing tag '$name'; expected '" + current.first + "'."))
+                else problems.add(ZIssue(lineNumber, "Mismatched closing tag '" + name + "'; expected '" + current.first + "'."))
             } else if (current != null && depth >= current.second) {
-                issues.add(ZIssue(lineNo, "Child elements must use fewer dots than their parent."))
+                problems.add(ZIssue(lineNumber, "A child element must use fewer dots than its parent."))
             } else stack.add(name to depth)
             return@forEachIndexed
         }
         if (propertyPattern.matches(line)) return@forEachIndexed
-        issues.add(ZIssue(lineNo, "Invalid Z statement or missing final period."))
+        problems.add(ZIssue(lineNumber, "Invalid Z statement or missing final period."))
     }
     stack.asReversed().forEach { (name, _) ->
-        issues.add(ZIssue(source.lines().size.coerceAtLeast(1), "Unclosed element '$name'."))
+        problems.add(ZIssue(source.lines().size.coerceAtLeast(1), "Unclosed element '" + name + "'."))
     }
-    return issues
+    return problems
 }

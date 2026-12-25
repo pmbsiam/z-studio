@@ -17,12 +17,18 @@ This Android application is the Z Studio IDE itself, separate from the Z-to-Andr
 - Export the currently edited Z source file
 - Automatic local project persistence
 - Structural syntax diagnostics for tag nesting and final-period punctuation
-- Static preview for common text, container, button, input, image, video and audio elements
+- Multi-project workspace with create, switch, rename and delete
+- Nested folder/file management with create, rename, delete and project ZIP export
+- Syntax-colored Z source editor with starter auto-completion suggestions
+- Static visual preview that updates as the source changes
+- Structural syntax diagnostics for tag nesting and final-period punctuation
+- Integrated Android app-sandbox shell terminal with command timeouts
+- Termux launch hand-off and official Kali NetHunter Rootless setup guide
 
 ## Current limitations
 This first Android IDE release is a mobile editor MVP, not yet a complete port of the desktop IDE.
 The mobile Check command performs structural validation only; it does not invoke the complete TypeScript compiler.
-The preview is static. Z behavior execution, project-wide linking, Supabase/auth, encrypted secrets.z, capability integrations, the full asset pipeline, and native app packaging from inside Android are not implemented in this Android app yet.
+The preview is a static renderer, not the full desktop live runtime. The integrated shell runs Android's restricted app process environment; it is not Kali Linux. Kali rootless requires a separate Termux/PRoot rootfs installation using the official NetHunter Rootless process. This app can open Termux and the official guide, but does not bundle the Kali rootfs or claim to provide a full Kali distribution. Z behavior execution, full project-wide compiler/linker, Supabase/auth, encrypted secrets.z, capability integrations, the full asset pipeline, debugger/runtime stepping, and Android-side native multi-platform packaging are not yet implemented in this mobile app.
 
 ## Build
 Use JDK 17, Android SDK platform 35/build-tools 35.0.0, and Gradle 8.9:
