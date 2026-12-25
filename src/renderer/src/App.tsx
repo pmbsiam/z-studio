@@ -140,7 +140,7 @@ export default function App() {
     try{
       const file=await window.zStudio?.createProjectFile(name.trim());
       if(!file)return;
-      const key=file.name.replace(/\\.z$/i,"");
+      const key=file.name.replace(/\.z$/i,"");
       setProjectFiles(current=>({...current,[key]:file.content}));
       setTab({name:file.name,content:file.content});setDirty(false);setStatus("Created "+file.name);
     }catch(error){setStatus("Create failed: "+(error instanceof Error?error.message:"Unknown error"));}
@@ -148,7 +148,7 @@ export default function App() {
   async function renameProjectFile(){
     if(!projectOpen)return;
     if(dirty)return setStatus("Save the current page before renaming it.");
-    const current=tab.name.replace(/\\.z$/i,"");
+    const current=tab.name.replace(/\.z$/i,"");
     if(current.toLowerCase()==="index")return setStatus("The index.z entry page cannot be renamed here.");
     const next=window.prompt("Rename page (letters and numbers; no .z):",current);
     if(!next||next.trim()===current)return;
@@ -161,7 +161,7 @@ export default function App() {
   }
   async function deleteProjectFile(){
     if(!projectOpen)return;
-    const current=tab.name.replace(/\\.z$/i,"");
+    const current=tab.name.replace(/\.z$/i,"");
     if(current.toLowerCase()==="index")return setStatus("The index.z entry page cannot be deleted here.");
     if(!window.confirm("Permanently delete "+current+".z? References to this page may need updating."))return;
     try{
