@@ -97,7 +97,7 @@ The Node test suite covers semantic property resolution, invalid semantic values
 
 ### Runtime/platform abstraction
 
-`ZPlatformRegistry` and `ZPlatformSession` define explicit web/desktop/Android adapter contracts, lifecycle, navigation and native capability discovery. Missing platform adapters fail closed. Concrete Windows/macOS/Linux/Android adapters and OS permission implementations remain separate integration work.
+`ZPlatformRegistry` and `ZPlatformSession` define explicit web/desktop/Android adapter contracts. A session validates its project ID and exact resolved page allowlist, tracks idle/starting/running/stopping/stopped/failed lifecycle states, prevents navigation outside the loaded project, and exposes capability request/invocation only when the selected adapter declares native support. Startup failure revokes project grants and attempts adapter cleanup. Shutdown cancels/revokes project capabilities before platform teardown and reports cleanup failures. Missing platform adapters and unsupported capabilities fail closed. Concrete Windows/macOS/Linux/Android adapters, OS permission prompts and real hardware access remain separate integration work.
 
 ### Web export
 

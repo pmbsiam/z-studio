@@ -17,7 +17,7 @@ Every integration must define request, authentication, permission check, input v
 Document official API version, scopes, account/project IDs, supported operations, schemas, quotas, pagination, webhooks, regional constraints, retries, idempotency, errors and contract tests. Status values: planned, awaiting credentials, configured, connected, permission-limited, quota-limited, unsupported, error.
 
 ## Hardware capabilities
-Each capability declares OS/device support, permission, hardware prerequisites, user-visible purpose, revocation and failure states. Unsupported hardware must return a clear unavailable result. OS permission cannot create absent hardware.
+Each capability declares OS/device support, permission, hardware prerequisites, user-visible purpose, revocation and failure states. Unsupported hardware must return a clear unavailable result. OS permission cannot create absent hardware. The current platform session gates permission requests and invocation through the selected adapter's native-capability declaration, and only permits exact page identifiers in the resolved project. Session startup/shutdown coordinates project-scoped capability revocation and adapter cleanup. Concrete OS prompts and hardware adapters are not yet implemented.
 
 ## Non-goals
 No universal unrestricted hardware access, no bypassing provider authentication/review/quotas, no hardcoded secrets, no simulated API/device success.
