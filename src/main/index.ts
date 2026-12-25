@@ -1,8 +1,10 @@
 import { app, BrowserWindow, clipboard, dialog, ipcMain, safeStorage, session, shell } from "electron";
+import { spawn, spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { lstat, mkdir, mkdtemp, open, realpath, rename, rm, writeFile } from "node:fs/promises";
+import { copyFile, lstat, mkdir, mkdtemp, open, readFile, readdir, realpath, rename, rm, writeFile } from "node:fs/promises";
 import { basename, dirname, extname, join, relative, resolve, sep, isAbsolute } from "node:path";
-import { createZWebZip, discoverZProjectWebAssets, exportZProjectWebFromDirectory, loadZProject, writeZWebExport, type ZDiscoveredWebAsset, type ZWebAssetBinding } from "../compiler/node";
+import { homedir } from "node:os";
+import { createZWebZip, discoverZProjectWebAssets, exportZProjectWebFromDirectory, generateZAndroidProject, generateZDesktopProject, loadZProject, writeZWebExport, type ZDesktopTarget, type ZDiscoveredWebAsset, type ZWebAssetBinding } from "../compiler/node";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { executeSupabaseQuery } from "./supabase-rest";
 import { createSupabasePkcePair, createSupabaseOAuthUrl, executeSupabaseAuth, type SupabaseAuthSession, type SupabaseAuthUser } from "./supabase-auth";
@@ -285,6 +287,132 @@ async function createWebExportForSender(event: Electron.IpcMainInvokeEvent, payl
   const assets = parseWebAssetBindings(raw);
   return { project, assets, result: await exportZProjectWebFromDirectory(project.root, { assets }, project.entry) };
 }
+type ZBuildTarget="web"|"android"|"windows"|"linux"|"macos";
+type ZBuildMode="source"|"build";
+type ZBuildEnvironment={platform:string;arch:string;node:boolean;npm:boolean;java:boolean;androidSdk:boolean;androidPlatform35:boolean;androidBuildTools35:boolean;androidReady:boolean;hostDesktopTarget:ZDesktopTarget|null;desktopReady:boolean};
+async function pathIsDirectory(path:string){try{const x=await lstat(path);return x.isDirectory()&&!x.isSymbolicLink();}catch{return false;}}
+function commandAvailable(command:string,args:string[]):boolean{
+ try{return spawnSync(command,args,{encoding:"utf8",timeout:5000,windowsHide:true,shell:process.platform==="win32"}).status===0;}catch{return false;}
+}
+async function findAndroidSdk():Promise<string|null>{
+ const local=process.env.LOCALAPPDATA??join(homedir(),"AppData","Local");
+ const roots=[process.env.ANDROID_HOME,process.env.ANDROID_SDK_ROOT,
+  process.platform==="win32"?join(local,"Android","Sdk"):null,
+  process.platform==="darwin"?join(homedir(),"Library","Android","sdk"):null,
+  process.platform==="linux"?join(homedir(),"Android","Sdk"):null].filter((x):x is string=>!!x);
+ for(const root of roots)if(await pathIsDirectory(root))return realpath(root);
+ return null;
+}
+async function getBuildEnvironment():Promise<ZBuildEnvironment>{
+ const sdk=await findAndroidSdk();let platform35=false,buildTools35=false;
+ if(sdk){platform35=await pathIsDirectory(join(sdk,"platforms","android-35"));try{buildTools35=(await readdir(join(sdk,"build-tools"))).some(x=>/^35\./.test(x));}catch{}}
+ const java=commandAvailable("java",["-version"]),node=commandAvailable("node",["--version"]),npm=commandAvailable("npm",["--version"]);
+ const host:ZDesktopTarget|null=process.platform==="win32"?"windows":process.platform==="linux"?"linux":process.platform==="darwin"?"macos":null;
+ return{platform:process.platform,arch:process.arch,node,npm,java,androidSdk:!!sdk,androidPlatform35,androidBuildTools35:buildTools35,androidReady:!!(java&&sdk&&platform35&&buildTools35),hostDesktopTarget:host,desktopReady:!!(node&&npm&&host)};
+}
+function runBuildCommand(command:string,args:string[],cwd:string,timeoutMs:number,env:NodeJS.ProcessEnv):Promise<string>{
+ return new Promise((resolveBuild,reject)=>{
+  const child=spawn(command,args,{cwd,env:{...env,CI:"true"},windowsHide:true});
+  let output="",expired=false,settled=false;
+  const append=(chunk:Buffer|string)=>{output+=typeof chunk==="string"?chunk:chunk.toString("utf8");if(output.length>180000)output=output.slice(-180000);};
+  child.stdout?.on("data",append);child.stderr?.on("data",append);
+  const timer=setTimeout(()=>{expired=true;child.kill();},timeoutMs);
+  const finish=(error?:Error)=>{if(settled)return;settled=true;clearTimeout(timer);if(error)reject(error);else resolveBuild(output);};
+  child.once("error",e=>finish(new Error("Could not start "+command+": "+e.message)));
+  child.once("close",code=>{if(expired)return finish(new Error(command+" timed out.\n"+output.slice(-7000)));if(code!==0)return finish(new Error(command+" exited with code "+code+".\n"+output.slice(-7000)));finish();});
+ });
+}
+function validateBuildRequest(value:unknown):{target:ZBuildTarget;mode:ZBuildMode;assets:ZWebAssetBinding[]}{
+ if(!value||typeof value!=="object"||Array.isArray(value))throw new Error("Invalid build request.");
+ const v=value as Record<string,unknown>;
+ if(!["web","android","windows","linux","macos"].includes(String(v.target)))throw new Error("Unknown build target.");
+ if(v.mode!=="source"&&v.mode!=="build")throw new Error("Build mode must be source or build.");
+ return{target:v.target as ZBuildTarget,mode:v.mode,assets:parseWebAssetBindings(v.assets??[])};
+}
+async function saveBuildZip(parent:BrowserWindow,bytes:Uint8Array,name:string){
+ const pick=await dialog.showSaveDialog(parent,{defaultPath:name,filters:[{name:"ZIP archive",extensions:["zip"]}]});
+ if(pick.canceled||!pick.filePath)return{saved:false,canceled:true as const};
+ const target=extname(pick.filePath).toLowerCase()===".zip"?pick.filePath:pick.filePath+".zip";
+ const tmp=join(dirname(target),"."+basename(target)+"."+randomBytes(8).toString("hex")+".tmp");
+ try{await writeFile(tmp,Buffer.from(bytes),{flag:"wx",mode:0o600});await rename(tmp,target);}catch(e){await rm(tmp,{force:true}).catch(()=>undefined);throw e;}
+ return{saved:true,canceled:false as const,fileName:basename(target)};
+}
+async function writeGeneratedFiles(root:string,files:Map<string,string|Uint8Array>){
+ for(const [name,value] of [...files].sort(([a],[b])=>a.localeCompare(b))){
+  if(!name||name.startsWith("/")||name.includes("\\")||name.split("/").some(x=>!x||x==="."||x===".."))throw new Error("Generated project contained an unsafe output path.");
+  const target=resolve(root,...name.split("/"));if(!isWithinDirectory(root,target))throw new Error("Generated project output escaped its temporary folder.");
+  await mkdir(dirname(target),{recursive:true,mode:0o700});await writeFile(target,typeof value==="string"?value:Buffer.from(value),{flag:"wx",mode:name==="gradlew"?0o700:0o600});
+ }
+}
+async function getGradleWrapperBytes():Promise<Buffer>{
+ for(const path of [join(process.resourcesPath,"gradle-wrapper.jar"),join(app.getAppPath(),"resources","gradle-wrapper.jar")]){
+  try{const info=await lstat(path);if(info.isFile()&&!info.isSymbolicLink()&&info.size>1000&&info.size<2*1024*1024)return readFile(path);}catch{}
+ }
+ throw new Error("Gradle Wrapper is missing from this Z Studio installation. Reinstall the latest build.");
+}
+async function buildAndroidProject(event:Electron.IpcMainInvokeEvent,root:string,entry:string,mode:ZBuildMode){
+ const project=await loadZProject(root,entry),generated=generateZAndroidProject(project);
+ if(!generated.files.size)return{ok:false,target:"android",diagnostics:generated.diagnostics};
+ const files=new Map<string,string|Uint8Array>(generated.files);files.set("gradle/wrapper/gradle-wrapper.jar",await getGradleWrapperBytes());
+ if(mode==="source"){
+  const zip=createZWebZip({files,diagnostics:generated.diagnostics,ok:true,entry:"README.md"}),saved=await saveBuildZip(senderWindow(event),zip.bytes,"Z-Android-Project.zip");
+  return{ok:saved.saved,target:"android",sourceProject:true,canceled:saved.canceled,fileName:saved.saved?saved.fileName:undefined,diagnostics:generated.diagnostics};
+ }
+ const env=await getBuildEnvironment();
+ if(!env.androidReady)return{ok:false,target:"android",diagnostics:["Android APK build requires JDK 17, SDK Platform 35 and Android Build Tools 35.x. Set ANDROID_HOME or ANDROID_SDK_ROOT, then restart Z Studio."],environment:env};
+ const dir=await mkdtemp(join(app.getPath("temp"),"zstudio-android-build-"));
+ try{
+  await writeGeneratedFiles(dir,files);const sdk=await findAndroidSdk();if(!sdk)throw new Error("Android SDK could not be resolved.");
+  const command=process.platform==="win32"?"cmd.exe":"./gradlew",args=process.platform==="win32"?["/d","/s","/c","gradlew.bat assembleDebug"]:["assembleDebug"];
+  const log=await runBuildCommand(command,args,dir,20*60*1000,{...process.env,ANDROID_HOME:sdk,ANDROID_SDK_ROOT:sdk});
+  const apk=join(dir,"app","build","outputs","apk","debug","app-debug.apk"),info=await lstat(apk);
+  if(!info.isFile()||info.isSymbolicLink()||!info.size)throw new Error("Gradle completed but no valid debug APK was found.\n"+log.slice(-5000));
+  const pick=await dialog.showSaveDialog(senderWindow(event),{defaultPath:"Z-App-debug.apk",filters:[{name:"Android APK",extensions:["apk"]}]});
+  if(pick.canceled||!pick.filePath)return{ok:false,target:"android",canceled:true,diagnostics:generated.diagnostics,log:log.slice(-5000)};
+  const target=extname(pick.filePath).toLowerCase()===".apk"?pick.filePath:pick.filePath+".apk",tmp=join(dirname(target),"."+basename(target)+"."+randomBytes(8).toString("hex")+".tmp");
+  try{await copyFile(apk,tmp);await rename(tmp,target);}catch(e){await rm(tmp,{force:true}).catch(()=>undefined);throw e;}
+  return{ok:true,target,built:true,fileName:basename(target),diagnostics:generated.diagnostics,log:log.slice(-5000)};
+ }finally{await rm(dir,{recursive:true,force:true});}
+}
+async function buildDesktopProject(event:Electron.IpcMainInvokeEvent,root:string,entry:string,target:ZDesktopTarget,assets:ZWebAssetBinding[],mode:ZBuildMode){
+ const web=await exportZProjectWebFromDirectory(root,{assets},entry);if(!web.ok)return{ok:false,target,diagnostics:web.diagnostics};
+ const generated=generateZDesktopProject(web,target);if(!generated.files.size)return{ok:false,target,diagnostics:generated.diagnostics};
+ if(mode==="source"){
+  const zip=createZWebZip({files:generated.files,diagnostics:generated.diagnostics,ok:true,entry:"README.md"}),saved=await saveBuildZip(senderWindow(event),zip.bytes,"Z-"+target.toUpperCase()+"-Project.zip");
+  return{ok:saved.saved,target,sourceProject:true,canceled:saved.canceled,fileName:saved.saved?saved.fileName:undefined,diagnostics:generated.diagnostics};
+ }
+ const env=await getBuildEnvironment();
+ if(env.hostDesktopTarget!==target)return{ok:false,target,diagnostics:["Native "+target+" packages must be built on a "+target+" computer. Export the build project ZIP to continue on this host."],environment:env};
+ if(!env.desktopReady)return{ok:false,target,diagnostics:["Node.js and npm are required for native desktop packaging. Install Node.js 22 and reopen Z Studio."],environment:env};
+ const dir=await mkdtemp(join(app.getPath("temp"),"zstudio-desktop-build-"));
+ try{
+  await writeGeneratedFiles(dir,generated.files);
+  const installLog=await runBuildCommand("npm",["install","--no-audit","--no-fund"],dir,15*60*1000,process.env);
+  const script=target==="windows"?"package:windows":target==="linux"?"package:linux":"package:macos";
+  const buildLog=await runBuildCommand("npm",["run",script],dir,25*60*1000,process.env);
+  const dist=join(dir,"dist"),names=await readdir(dist),suffix=target==="windows"?".exe":target==="linux"?".appimage":".dmg",choices:string[]=[];
+  for(const name of names){if(extname(name).toLowerCase()!==suffix)continue;const full=join(dist,name),info=await lstat(full);if(info.isFile()&&!info.isSymbolicLink()&&info.size)choices.push(full);}
+  if(!choices.length)throw new Error("Packaging completed but no "+suffix+" artifact was found.\n"+buildLog.slice(-5000));
+  choices.sort((a,b)=>Number(basename(b).toLowerCase().includes("setup"))-Number(basename(a).toLowerCase().includes("setup"))||a.localeCompare(b));
+  const pick=await dialog.showSaveDialog(senderWindow(event),{defaultPath:basename(choices[0]),filters:[{name:target+" app package",extensions:[suffix.slice(1)]}]});
+  if(pick.canceled||!pick.filePath)return{ok:false,target,canceled:true,diagnostics:generated.diagnostics};
+  const targetPath=extname(pick.filePath).toLowerCase()===suffix?pick.filePath:pick.filePath+suffix,tmp=join(dirname(targetPath),"."+basename(targetPath)+"."+randomBytes(8).toString("hex")+".tmp");
+  try{await copyFile(choices[0],tmp);await rename(tmp,targetPath);}catch(e){await rm(tmp,{force:true}).catch(()=>undefined);throw e;}
+  return{ok:true,target,built:true,fileName:basename(targetPath),diagnostics:generated.diagnostics,log:(installLog+"\n"+buildLog).slice(-6000)};
+ }finally{await rm(dir,{recursive:true,force:true});}
+}
+ipcMain.handle("z:build-environment",async event=>{trustedFrame(event);if(!projectDocuments.has(event.sender.id))throw new Error("Open a Z project before checking build tools.");return getBuildEnvironment();});
+ipcMain.handle("z:build-platform",async(event,payload:unknown)=>{
+ trustedFrame(event);const project=projectDocuments.get(event.sender.id);if(!project)throw new Error("Open a Z project before building an app.");
+ const request=validateBuildRequest(payload);
+ if(request.target==="web"){
+  const web=await exportZProjectWebFromDirectory(project.root,{assets:request.assets},project.entry);if(!web.ok)return{ok:false,target:"web",diagnostics:web.diagnostics};
+  const archive=createZWebZip(web),saved=await saveBuildZip(senderWindow(event),archive.bytes,"Z-Web-App.zip");
+  return{ok:saved.saved,target:"web",built:saved.saved,canceled:saved.canceled,fileName:saved.saved?saved.fileName:undefined,diagnostics:web.diagnostics};
+ }
+ if(request.target==="android")return buildAndroidProject(event,project.root,project.entry,request.mode);
+ return buildDesktopProject(event,project.root,project.entry,request.target,request.assets,request.mode);
+});
 ipcMain.handle("z:web-export-pick-assets", async event => {
   trustedFrame(event);
   const project=projectDocuments.get(event.sender.id);
