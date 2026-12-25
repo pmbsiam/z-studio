@@ -66,7 +66,9 @@ export function createZBehaviorRuntime(
   if (!program || !Array.isArray(program.actions) || !Array.isArray(program.tasks) ||
       !Array.isArray(program.works) || !Array.isArray(program.activities) ||
       (program.roles !== undefined && !Array.isArray(program.roles)) ||
-      (program.transitions !== undefined && !Array.isArray(program.transitions)) ||\n      (program.elements !== undefined && !Array.isArray(program.elements)) ||\n      (program.pages !== undefined && !Array.isArray(program.pages))) {
+      (program.transitions !== undefined && !Array.isArray(program.transitions)) ||
+      (program.elements !== undefined && !Array.isArray(program.elements)) ||
+      (program.pages !== undefined && !Array.isArray(program.pages))) {
     throw new ZBehaviorConfigurationError("Behavior program has an invalid structure.");
   }
 
