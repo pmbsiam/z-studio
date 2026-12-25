@@ -49,6 +49,7 @@ async function main() {
   const files = [];
   for (const root of roots) files.push(...await walk(root));
   const findings = [];
+  let scannedFiles = 0;
 
   for (const path of files) {
     if (forbiddenName(basename(path))) {
@@ -57,6 +58,7 @@ async function main() {
     }
 
     if (!SCANNABLE_EXTENSIONS.has(extname(path).toLowerCase())) continue;
+    scannedFiles += 1;
 
     const bytes = await readFile(path);
     const content = bytes.toString("latin1");
@@ -75,7 +77,7 @@ async function main() {
     return;
   }
 
-  process.stdout.write(`Secret/artifact scan passed (${files.length} files checked across out/ and release/).\n`);
+  process.stdout.write(`Secret/artifact scan passed (${scannedFiles} text/archive files scanned; ${files.length} total files enumerated).\n`);
 }
 
 main().catch(error => {
