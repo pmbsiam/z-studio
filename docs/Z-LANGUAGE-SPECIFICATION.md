@@ -197,6 +197,8 @@ This rule distinguishes the language's syntax/names from the content displayed b
 
 ## 7. Project entry point and navigation
 
+**Author confirmation (2026-12-25):** The project's central entry/index file is named exactly `index.z`. It is the designated project entry file; this name is not interchangeable with `index` or another extension. In a multi-page project, `index.z` coordinates the project's page files and navigation.
+
 - Every multi-page project has a central `index.z` file.
 - `index.z` coordinates page selection, page display configuration, timing and click navigation.
 - `index.z` is a control/entry file, not an ordinary UI page.
@@ -356,6 +358,7 @@ These are specification gaps, not permission to invent syntax. The author may de
 | ZSPEC-19 | **Resolved at concept level:** `work` assigns work to an element; `task` defines a specific task; `action` declares the workflow; `activity` declares the trigger/event (for example, `on click`, `on pointer touch`). Exact grammar and execution semantics remain open. | Decision recorded 2026-12-25. |
 | ZSPEC-20 | **Resolved at attribute level:** data receiving/transferring uses `api service`, `value` and `format`. Examples of formats include `.json`, `.mp3`, `.mp4`, `.jpeg` and `.png`. Exact value typing remains open. | Decision recorded 2026-12-25. |
 | ZSPEC-21 | **Resolved at file-policy level:** environment secrets/configuration belong in a separate `secrets.z` file. It is private, ignored by version control by default, and must not be shipped in client builds; private credentials must remain in a trusted backend/secure runtime. Entry and reference syntax remain open. | Decision recorded 2026-12-25. |
+| ZSPEC-22 | **Confirmed:** the central project entry/index file is named exactly `index.z`; it coordinates the multi-page project. | Decision recorded 2026-12-25. |
 | ZSPEC-17 | **Partially resolved:** each child follows tag → its properties → its JavaScript-like functions/events → next sibling child. JavaScript-like behavior is a core, equally important language layer. Exact function/event grammar, execution model and interoperability remain open. | Decision recorded 2026-12-25. |
 | ZSPEC-16 | **Resolved:** property order is fully flexible; distinct properties do not depend on one another's position. Repeated identical properties still follow last-declaration-wins. | Decision recorded 2026-12-25. |
 | ZSPEC-15 | **Resolved:** repeated declarations of the same property on one element use the last declaration in source order. | Decision recorded 2026-12-25. |
