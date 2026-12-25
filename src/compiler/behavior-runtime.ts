@@ -34,15 +34,16 @@ export type ZRuntimeOptions = {
 };
 
 const NAME = /^[A-Za-z][A-Za-z0-9]*$/;
-const PAGE = /^[A-Za-z][A-Za-z0-9]*$/;
+const TRIGGERS = new Set<ZTrigger>(["click", "pointer touch"]);
 
 export class ZBehaviorConfigurationError extends Error {
   constructor(message: string) { super(message); this.name = "ZBehaviorConfigurationError"; }
 }
 
 /**
- * Executes only validated internal behavior IR. It never evaluates JavaScript,
- * HTML, dynamic module names, arbitrary URLs, or source-provided code strings.
+ * Executes validated internal behavior IR. This is not Z source syntax and
+ * never evaluates JavaScript, HTML, dynamic modules, arbitrary URLs or code strings.
+ * Host adapters must honor AbortSignal and independently enforce their permissions.
  */
 export function createZBehaviorRuntime(
   program: ZBehaviorProgram,
@@ -55,6 +56,11 @@ export function createZBehaviorRuntime(
   if (!Number.isInteger(maxSteps) || maxSteps < 1 || maxSteps > 1000) throw new ZBehaviorConfigurationError("Invalid action step limit.");
   if (!Number.isInteger(maxWait) || maxWait < 0 || maxWait > 120_000) throw new ZBehaviorConfigurationError("Invalid wait limit.");
   if (!Number.isInteger(maxConcurrent) || maxConcurrent < 1 || maxConcurrent > 32) throw new ZBehaviorConfigurationError("Invalid concurrency limit.");
+  if (!adapters || typeof adapters.navigate !== "function") throw new ZBehaviorConfigurationError("A trusted navigation adapter is required.");
+  if (!program || !Array.isArray(program.actions) || !Array.isArray(program.tasks) ||
+      !Array.isArray(program.works) || !Array.isArray(program.activities)) {
+    throw new ZBehaviorConfigurationError("Behavior program has an invalid structure.");
+  }
 
   const actions = new Map<string, ZActionDefinition>();
   const tasks = new Map<string, ZTaskDefinition>();
@@ -65,84 +71,104 @@ export function createZBehaviorRuntime(
   let active = 0;
 
   const unique = (name: string, map: Map<string, unknown>, kind: string): void => {
-    if (!NAME.test(name)) throw new ZBehaviorConfigurationError(`Invalid ${kind} name.`);
+    if (typeof name !== "string" || !NAME.test(name)) throw new ZBehaviorConfigurationError(`Invalid ${kind} name.`);
     if (map.has(name)) throw new ZBehaviorConfigurationError(`Duplicate ${kind} "${name}".`);
   };
 
   for (const action of program.actions) {
-    unique(action.name, actions, "action");
+    unique(action?.name, actions, "action");
     if (!Array.isArray(action.steps) || action.steps.length > maxSteps) throw new ZBehaviorConfigurationError(`Action "${action.name}" exceeds the step limit.`);
-    actions.set(action.name, action);
+    const steps = action.steps.map((step): ZBehaviorStep => {
+      if (!step || typeof step !== "object" || typeof step.kind !== "string") throw new ZBehaviorConfigurationError("Malformed action step.");
+      switch (step.kind) {
+        case "set state":
+          if (typeof step.key !== "string" || !NAME.test(step.key) ||
+              !(step.value === null || ["string", "number", "boolean"].includes(typeof step.value)) ||
+              (typeof step.value === "number" && !Number.isFinite(step.value))) {
+            throw new ZBehaviorConfigurationError("Invalid set-state step.");
+          }
+          return Object.freeze({ kind: "set state", key: step.key, value: step.value });
+        case "navigate":
+          if (typeof step.page !== "string" || !NAME.test(step.page)) throw new ZBehaviorConfigurationError("Invalid navigation step.");
+          return Object.freeze({ kind: "navigate", page: step.page });
+        case "wait":
+          if (!Number.isInteger(step.milliseconds) || step.milliseconds < 0 || step.milliseconds > maxWait) {
+            throw new ZBehaviorConfigurationError("Wait duration exceeds the configured safety limit.");
+          }
+          return Object.freeze({ kind: "wait", milliseconds: step.milliseconds });
+        case "call capability":
+          if (typeof step.capability !== "string" || !NAME.test(step.capability)) throw new ZBehaviorConfigurationError("Invalid capability step.");
+          return Object.freeze({ kind: "call capability", capability: step.capability, input: step.input });
+        default:
+          throw new ZBehaviorConfigurationError("Unsupported behavior step; arbitrary code is not executable.");
+      }
+    });
+    actions.set(action.name, Object.freeze({ name: action.name, steps: Object.freeze(steps) as unknown as ZBehaviorStep[] }));
   }
+
   for (const task of program.tasks) {
-    unique(task.name, tasks, "task");
-    if (!actions.has(task.action)) throw new ZBehaviorConfigurationError(`Task "${task.name}" references unknown action "${task.action}".`);
-    tasks.set(task.name, task);
+    unique(task?.name, tasks, "task");
+    if (typeof task.action !== "string" || !actions.has(task.action)) throw new ZBehaviorConfigurationError(`Task "${task.name}" references an unknown action.`);
+    tasks.set(task.name, Object.freeze({ name: task.name, action: task.action }));
   }
   for (const work of program.works) {
-    if (!NAME.test(work.elementId) || !tasks.has(work.task)) throw new ZBehaviorConfigurationError("A work binding has an invalid element ID or unknown task.");
+    if (!work || typeof work.elementId !== "string" || !NAME.test(work.elementId) ||
+        typeof work.task !== "string" || !tasks.has(work.task)) {
+      throw new ZBehaviorConfigurationError("A work binding has an invalid element ID or unknown task.");
+    }
     if (works.has(work.elementId)) throw new ZBehaviorConfigurationError(`Element "${work.elementId}" has more than one work binding.`);
     works.set(work.elementId, work.task);
   }
   for (const activity of program.activities) {
-    if (!NAME.test(activity.elementId) || !tasks.has(activity.task)) throw new ZBehaviorConfigurationError("An activity has an invalid element ID or unknown task.");
+    if (!activity || typeof activity.elementId !== "string" || !NAME.test(activity.elementId) ||
+        typeof activity.task !== "string" || !tasks.has(activity.task) || !TRIGGERS.has(activity.trigger)) {
+      throw new ZBehaviorConfigurationError("An activity has an invalid element ID, trigger or task.");
+    }
     if (works.get(activity.elementId) !== activity.task) throw new ZBehaviorConfigurationError("An activity can trigger only the task assigned to that element by work.");
     const list = activities.get(activity.elementId) ?? [];
     if (list.some(item => item.trigger === activity.trigger)) throw new ZBehaviorConfigurationError("Duplicate activity trigger for an element.");
-    list.push(activity);
+    list.push(Object.freeze({ ...activity }));
     activities.set(activity.elementId, list);
   }
 
   const snapshot = (): Readonly<Record<string, unknown>> => Object.freeze({ ...state });
   const abortableWait = (milliseconds: number, signal: AbortSignal): Promise<void> => new Promise((resolve, reject) => {
-    if (signal.aborted) { reject(new Error("Execution cancelled.")); return; }
+    if (signal.aborted) { reject(new Error("cancelled")); return; }
     const timer = setTimeout(() => { signal.removeEventListener("abort", cancel); resolve(); }, milliseconds);
-    const cancel = () => { clearTimeout(timer); reject(new Error("Execution cancelled.")); };
+    const cancel = () => { clearTimeout(timer); reject(new Error("cancelled")); };
     signal.addEventListener("abort", cancel, { once: true });
   });
 
   const executeTask = async (taskName: string, signal: AbortSignal): Promise<void> => {
     const task = tasks.get(taskName);
-    if (!task) throw new Error("Unknown task.");
+    if (!task) throw new Error("invalid task");
     const action = actions.get(task.action);
-    if (!action) throw new Error("Unknown action.");
+    if (!action) throw new Error("invalid action");
     for (const step of action.steps) {
-      if (signal.aborted) throw new Error("Execution cancelled.");
+      if (signal.aborted) throw new Error("cancelled");
       switch (step.kind) {
-        case "set state": {
-          if (!NAME.test(step.key)) throw new Error("Invalid state key.");
+        case "set state":
           state[step.key] = step.value;
-          adapters.onStateChange?.(snapshot());
+          try { adapters.onStateChange?.(snapshot()); } catch { throw new Error("state observer failed"); }
           break;
-        }
-        case "navigate": {
-          if (!PAGE.test(step.page)) throw new Error("Invalid page identifier.");
-          await adapters.navigate(step.page, signal);
+        case "navigate":
+          try { await adapters.navigate(step.page, signal); } catch { throw new Error("navigation adapter failed"); }
           break;
-        }
-        case "wait": {
-          if (!Number.isInteger(step.milliseconds) || step.milliseconds < 0 || step.milliseconds > maxWait) {
-            throw new Error("Wait duration exceeds the configured safety limit.");
-          }
+        case "wait":
           await abortableWait(step.milliseconds, signal);
           break;
-        }
         case "call capability": {
-          if (!NAME.test(step.capability)) throw new Error("Invalid capability identifier.");
           const capability = adapters.capabilities?.[step.capability];
-          if (!capability) throw new Error(`Required capability "${step.capability}" is not registered by the trusted host.`);
-          await capability(step.input, signal);
+          if (typeof capability !== "function") throw new Error("required capability is not registered");
+          try { await capability(step.input, signal); } catch { throw new Error("trusted capability adapter failed"); }
           break;
-        }
-        default: {
-          const exhaustive: never = step;
-          throw new Error(`Unsupported behavior step: ${String(exhaustive)}`);
         }
       }
     }
   };
 
   const dispatch = async (elementId: string, trigger: ZTrigger): Promise<ZBehaviorResult[]> => {
+    if (typeof elementId !== "string" || !NAME.test(elementId) || !TRIGGERS.has(trigger)) return [];
     const matching = (activities.get(elementId) ?? []).filter(item => item.trigger === trigger);
     const results: ZBehaviorResult[] = [];
     for (const activity of matching) {
@@ -156,11 +182,10 @@ export function createZBehaviorRuntime(
       try {
         await executeTask(activity.task, controller.signal);
         results.push({ status: "success", task: activity.task });
-      } catch (error) {
-        const cancelled = controller.signal.aborted;
-        results.push(cancelled
+      } catch {
+        results.push(controller.signal.aborted
           ? { status: "cancelled", task: activity.task }
-          : { status: "error", task: activity.task, code: "Z4002", message: error instanceof Error ? error.message : "Behavior execution failed." });
+          : { status: "error", task: activity.task, code: "Z4002", message: "Behavior execution failed. Inspect redacted developer diagnostics." });
       } finally {
         controllers.delete(controller);
         active -= 1;
