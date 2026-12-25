@@ -16,5 +16,9 @@ contextBridge.exposeInMainWorld("zStudio", Object.freeze({
   setSecret: (name: string, value: string): Promise<{ saved: boolean; names: string[] }> => ipcRenderer.invoke("z:secrets-set", { name, value }),
   deleteSecret: (name: string): Promise<{ deleted: boolean; names: string[] }> => ipcRenderer.invoke("z:secrets-delete", { name }),
   supabaseQuery: (input: unknown): Promise<unknown> => ipcRenderer.invoke("z:supabase-query", input),
+  supabaseAuthState: (): Promise<{authenticated:boolean;user:{id:string;email:string|null}|null;expiresAt:number|null}> => ipcRenderer.invoke("z:supabase-auth-state"),
+  supabaseSignIn: (email:string,password:string): Promise<{authenticated:boolean;user:{id:string;email:string|null}|null;expiresAt:number|null}> => ipcRenderer.invoke("z:supabase-auth-sign-in",{email,password}),
+  supabaseSignUp: (email:string,password:string): Promise<{authenticated:boolean;user:{id:string;email:string|null}|null;expiresAt:number|null;needsEmailConfirmation:boolean}> => ipcRenderer.invoke("z:supabase-auth-sign-up",{email,password}),
+  supabaseSignOut: (): Promise<{authenticated:boolean;user:null;expiresAt:null}> => ipcRenderer.invoke("z:supabase-auth-sign-out"),
   saveFile: (content: string): Promise<SavedZFile | null> => ipcRenderer.invoke("z:save", { content })
 }));
