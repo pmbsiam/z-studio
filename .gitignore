@@ -15,4 +15,6 @@ secrets.*.z
 !.env.example
 *.keystore
 *.jks
-\n# Temporary compiler test output\n.test-dist/\n
+
+# Temporary compiler test output
+.test-dist/
