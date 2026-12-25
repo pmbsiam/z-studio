@@ -23,6 +23,13 @@ fun cleanValue(raw:String):String {
 }
 
 object ZMobileCompiler {
+    private const val MAX_FILES=256
+    private const val MAX_FILE_BYTES=512*1024
+    private const val MAX_PROJECT_BYTES=4*1024*1024
+    private const val MAX_ELEMENTS_PER_PAGE=5000
+    private const val MAX_NESTING=64
+    private const val MAX_DIAGNOSTICS=1000
+
     private val tag=Regex("^([A-Za-z][A-Za-z0-9]*)(\\.+)$")
     private val property=Regex("^([A-Za-z][A-Za-z ]*):[ \\t]*(.*)\\.$")
     private val id=Regex("^[A-Za-z][A-Za-z0-9]*$")
@@ -42,13 +49,27 @@ object ZMobileCompiler {
         fun freeze():ZMobileElement=ZMobileElement(name,dots,line,props.toList(),children.map { it.freeze() })
     }
     private fun issue(out:MutableList<ZMobileDiagnostic>,file:String,line:Int,code:String,message:String,severity:String="error") {
-        out.add(ZMobileDiagnostic(code,severity,message,file,line.coerceAtLeast(1)))
+        if(out.size<MAX_DIAGNOSTICS)
+            out.add(ZMobileDiagnostic(code,severity,message,file,line.coerceAtLeast(1)))
+    }
+
+    private fun safeProjectPath(path:String):Boolean {
+        if(path.isBlank()||path.startsWith("/")||path.contains('\\')||path.length>240)return false
+        val parts=path.split("/")
+        return parts.all { it.isNotBlank()&&it!="."&&it!=".."&&it.matches(Regex("[A-Za-z0-9_.-]{1,96}")) }
+    }
+
+    private fun validDimension(value:String):Boolean {
+        if(!dimension.matches(value))return false
+        val number=value.removeSuffix("px").removeSuffix("cm").removeSuffix("in").removeSuffix("%").toDoubleOrNull()?:return false
+        return number.isFinite()&&number in 0.0..100000.0
     }
     private fun walk(nodes:List<ZMobileElement>):List<ZMobileElement> = nodes.flatMap { listOf(it)+walk(it.children) }
     private fun props(nodes:List<ZMobileElement>):List<ZMobileProperty> = nodes.flatMap { it.properties+props(it.children) }
 
     private fun parsePage(file:String,name:String,source:String,out:MutableList<ZMobileDiagnostic>):ZMobilePageResult {
         val roots=mutableListOf<Node>(); val stack=mutableListOf<Node>(); val top=mutableListOf<ZMobileProperty>(); val ids=linkedMapOf<String,Int>()
+        var elementCount=0
         source.split("\n").forEachIndexed { index,raw ->
             val ln=index+1; val text=raw.trim()
             if(text.isEmpty()||text.startsWith("//")) return@forEachIndexed
@@ -60,6 +81,15 @@ object ZMobileCompiler {
                     else issue(out,file,ln,"Z2001","Mismatched closing tag '"+tagName+"'; expected '"+current.name+"'.")
                 } else if(current!=null&&dots>current.dots) issue(out,file,ln,"Z2002","A child element must use fewer dots than its parent.")
                 else {
+                    if(stack.size>=MAX_NESTING) {
+                        issue(out,file,ln,"Z2010","Element nesting exceeds the maximum depth of "+MAX_NESTING+".")
+                        return@forEachIndexed
+                    }
+                    elementCount++
+                    if(elementCount>MAX_ELEMENTS_PER_PAGE) {
+                        issue(out,file,ln,"Z2011","Page exceeds the maximum of "+MAX_ELEMENTS_PER_PAGE+" elements.")
+                        return@forEachIndexed
+                    }
                     val node=Node(tagName,dots,ln)
                     if(current==null) roots.add(node) else current.children.add(node)
                     stack.add(node)
@@ -95,7 +125,7 @@ object ZMobileCompiler {
         allProps.forEach { p ->
             val value=cleanValue(p.value)
             when(p.name) {
-                "width","height" -> if(!dimension.matches(value)) issue(out,file,p.line,"Z3003","Invalid "+p.name+". Use a number, px, cm, in or %.")
+                "width","height" -> if(!validDimension(value)) issue(out,file,p.line,"Z3003","Invalid or excessive "+p.name+". Use a finite number from 0 to 100000, optionally px, cm, in or %.")
                 "position" -> if(value !in positions) issue(out,file,p.line,"Z3004","Unsupported position value.")
                 "file" -> {
                     val m=Regex("^#([A-Za-z][A-Za-z0-9]*)$").matchEntire(value)
@@ -190,8 +220,26 @@ object ZMobileCompiler {
 
     fun compileProject(files:Map<String,String>,entryFile:String="index.z"):ZMobileProjectResult {
         val diagnostics=mutableListOf<ZMobileDiagnostic>(); val pages=linkedMapOf<String,ZMobilePageResult>()
-        files.toSortedMap().forEach { (path,source) ->
+        if(files.size>MAX_FILES) issue(diagnostics,entryFile,1,"Z3016","Project exceeds the maximum of "+MAX_FILES+" files.")
+        if(!safeProjectPath(entryFile)||!entryFile.endsWith(".z",true))
+            issue(diagnostics,entryFile,1,"Z3017","Entry file must be a safe relative .z path.")
+        var totalBytes=0
+        files.toSortedMap().entries.take(MAX_FILES).forEach { (path,source) ->
+            if(!safeProjectPath(path)) {
+                issue(diagnostics,path,1,"Z3018","Unsafe project path. Absolute paths and traversal segments are prohibited.")
+                return@forEach
+            }
             if(!path.endsWith(".z",true)) return@forEach
+            val byteCount=source.toByteArray(Charsets.UTF_8).size
+            if(byteCount>MAX_FILE_BYTES) {
+                issue(diagnostics,path,1,"Z3019","Source file exceeds the 512 KiB compiler limit.")
+                return@forEach
+            }
+            if(totalBytes+byteCount>MAX_PROJECT_BYTES) {
+                issue(diagnostics,path,1,"Z3020","Project source exceeds the 4 MiB compiler limit.")
+                return@forEach
+            }
+            totalBytes+=byteCount
             val name=path.substringAfterLast('/').substringBeforeLast('.')
             if(!id.matches(name)||name.equals("secrets",true)) issue(diagnostics,path,1,"Z3013","Invalid or prohibited page filename.")
             else if(pages.containsKey(name)) issue(diagnostics,path,1,"Z3301","Duplicate page symbol '"+name+"'.")

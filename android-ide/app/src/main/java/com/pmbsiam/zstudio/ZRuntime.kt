@@ -2,6 +2,10 @@ package com.pmbsiam.zstudio
 
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 data class ZRuntimeEvent(val task:String,val step:Int,val message:String,val status:String="info")
 data class ZRuntimeResult(val success:Boolean,val message:String,val state:Map<String,String>,val events:List<ZRuntimeEvent>,val navigatedPage:String?=null)
@@ -13,7 +17,12 @@ class ZMobileRuntime(
     private val capabilityProvider:(suspend (String,String)->String)?=null
 ) {
     private val state=linkedMapOf<String,String>()
-    suspend fun dispatch(elementId:String,trigger:String,onNavigate:suspend (String)->Boolean={false},onStateChange:(Map<String,String>)->Unit={}):ZRuntimeResult {
+    private val executionMutex=Mutex()
+
+    suspend fun dispatch(elementId:String,trigger:String,onNavigate:suspend (String)->Boolean={false},onStateChange:(Map<String,String>)->Unit={}):ZRuntimeResult =
+        executionMutex.withLock { dispatchLocked(elementId,trigger,onNavigate,onStateChange) }
+
+    private suspend fun dispatchLocked(elementId:String,trigger:String,onNavigate:suspend (String)->Boolean,onStateChange:(Map<String,String>)->Unit):ZRuntimeResult {
         val event=program.activities.firstOrNull { it.elementId==elementId&&it.trigger==trigger }
             ?:return ZRuntimeResult(false,"No registered activity for element "+elementId,state.toMap(),emptyList())
         val task=program.tasks.firstOrNull { it.name==event.task }
@@ -25,7 +34,12 @@ class ZMobileRuntime(
             steps.forEachIndexed { index,step ->
                 when(step.kind) {
                     "set state" -> {
-                        state[step.key]=cleanValue(step.value)
+                        if(!state.containsKey(step.key)&&state.size>=128)
+                            return ZRuntimeResult(false,"Runtime state key limit exceeded.",state.toMap(),log)
+                        val stateValue=cleanValue(step.value)
+                        if(stateValue.length>4096)
+                            return ZRuntimeResult(false,"Runtime state value exceeds 4096 characters.",state.toMap(),log)
+                        state[step.key]=stateValue
                         onStateChange(state.toMap())
                         log.add(ZRuntimeEvent(task.name,index+1,"State updated: "+step.key,"success"))
                     }
@@ -41,8 +55,14 @@ class ZMobileRuntime(
                     "capability" -> {
                         val provider=capabilityProvider
                             ?: return ZRuntimeResult(false,"No trusted provider is registered for "+step.capability+".",state.toMap(),log)
-                        val result=provider(step.capability,step.inputJson)
-                        state["capability_"+step.capability]=result.take(4096)
+                        if(step.inputJson.length>16384)
+                            return ZRuntimeResult(false,"Capability input exceeds 16 KiB.",state.toMap(),log)
+                        val result=withTimeout(15000L) { provider(step.capability,step.inputJson) }
+                        if(result.length>4096)
+                            return ZRuntimeResult(false,"Capability response exceeds 4096 characters.",state.toMap(),log)
+                        if(state.size>=128&&!state.containsKey("capability_"+step.capability))
+                            return ZRuntimeResult(false,"Runtime state key limit exceeded.",state.toMap(),log)
+                        state["capability_"+step.capability]=result
                         onStateChange(state.toMap())
                         log.add(ZRuntimeEvent(task.name,index+1,"Capability '"+step.capability+"' completed.","success"))
                     }
@@ -57,9 +77,12 @@ class ZMobileRuntime(
                 log.add(ZRuntimeEvent(task.name,steps.size+1,"Act-changer opened "+transition.page,"success"))
             }
             return ZRuntimeResult(true,"Task "+task.name+" completed.",state.toMap(),log,next)
+        } catch(timeout:TimeoutCancellationException) {
+            log.add(ZRuntimeEvent(task.name,log.size+1,"Capability provider timed out.","error"))
+            return ZRuntimeResult(false,"Capability provider timed out.",state.toMap(),log)
         } catch(cancelled:CancellationException) { throw cancelled }
         catch(error:Exception) {
-            log.add(ZRuntimeEvent(task.name,log.size+1,error.message?:"Runtime error","error"))
+            log.add(ZRuntimeEvent(task.name,log.size+1,(error.message?:"Runtime error").take(300),"error"))
             return ZRuntimeResult(false,"Task "+task.name+" failed.",state.toMap(),log)
         }
     }

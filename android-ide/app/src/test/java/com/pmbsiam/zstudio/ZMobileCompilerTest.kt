@@ -97,4 +97,26 @@ div...
         assertFalse(dispatch.success)
         assertTrue(dispatch.message.contains("provider", ignoreCase = true))
     }
+
+    @Test
+    fun androidExporterProducesRealKotlinLineBreaks() {
+        val project = ZMobileCompiler.compileProject(mapOf("index.z" to index, "home.z" to home))
+        assertTrue(project.ok)
+        val bundle = ZBuildExporter.export(project, "android")
+        val generated = String(bundle.getValue("app/src/main/java/com/pmbsiam/zgenerated/MainActivity.kt"), Charsets.UTF_8)
+        assertTrue(generated.contains("private fun runTaskindex"))
+        assertTrue(generated.contains("\nprivate fun renderhome"))
+        assertFalse(generated.contains("\\nprivate fun"))
+    }
+
+    @Test
+    fun rejectsUnsafeProjectPathsAndExcessiveDimensions() {
+        val unsafe = ZMobileCompiler.compileProject(mapOf("../index.z" to index), "index.z")
+        assertFalse(unsafe.ok)
+        assertTrue(unsafe.diagnostics.any { it.code == "Z3018" })
+        val excessive = ZMobileCompiler.compileProject(mapOf("index.z" to "div...\n  width: 999999999px.\ndiv..."))
+        assertFalse(excessive.ok)
+        assertTrue(excessive.diagnostics.any { it.code == "Z3003" })
+    }
+
 }

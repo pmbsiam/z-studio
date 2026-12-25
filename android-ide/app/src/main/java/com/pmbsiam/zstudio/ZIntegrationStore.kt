@@ -7,6 +7,7 @@ import org.json.JSONObject
 import java.io.ByteArrayInputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import java.net.InetAddress
 import java.security.KeyStore
 import java.util.zip.ZipInputStream
 import javax.crypto.Cipher
@@ -66,7 +67,8 @@ object ZIntegrationStore {
         val name=nameValue.trim()
         require(name.matches(Regex("[A-Za-z][A-Za-z0-9_-]{0,31}"))){"Use an API name beginning with a letter (up to 32 characters)."}
         val parsed=URL(urlValue.trim())
-        require(parsed.protocol=="https"&&parsed.host.isNotBlank()&&parsed.userInfo==null){"Only HTTPS endpoints without embedded credentials are allowed."}
+        require(parsed.protocol=="https"&&parsed.host.isNotBlank()&&parsed.userInfo==null&&parsed.ref==null){"Only HTTPS endpoints without embedded credentials or fragments are allowed."}
+        require(token.length<=4096){"Bearer token exceeds 4096 characters."}
         val arr=apiArray(context)
         val next=JSONArray()
         for(i in 0 until arr.length()) {
@@ -74,8 +76,10 @@ object ZIntegrationStore {
             if(item.optString("name")!=name)next.put(item)
         }
         next.put(JSONObject().put("name",name).put("url",parsed.toString()))
-        prefs(context).edit().putString("apis",next.toString()).apply()
-        if(token.isNotEmpty())prefs(context).edit().putString("token:"+name,encrypt(token)).apply()
+        val editor=prefs(context).edit().putString("apis",next.toString())
+        if(token.isNotEmpty()) editor.putString("token:"+name,encrypt(token))
+        else editor.remove("token:"+name)
+        editor.apply()
     }
     fun removeApi(context:Context,name:String) {
         val arr=apiArray(context); val next=JSONArray()
@@ -85,9 +89,54 @@ object ZIntegrationStore {
         }
         prefs(context).edit().putString("apis",next.toString()).remove("token:"+name).apply()
     }
+    private fun isPublicAddress(address:InetAddress):Boolean {
+        if(address.isAnyLocalAddress||address.isLoopbackAddress||address.isLinkLocalAddress||
+            address.isSiteLocalAddress||address.isMulticastAddress) return false
+        val b=address.address
+        if(b.size==4) {
+            val a=b[0].toInt() and 255
+            val second=b[1].toInt() and 255
+            val third=b[2].toInt() and 255
+            return when {
+                a==0 || a==10 || a==127 || a>=224 -> false
+                a==100 && second in 64..127 -> false
+                a==169 && second==254 -> false
+                a==172 && second in 16..31 -> false
+                a==192 && second==168 -> false
+                a==192 && second==0 -> false
+                a==192 && second==0 && third==2 -> false
+                a==198 && (second==18 || second==19 || second==51) -> false
+                a==203 && second==0 && third==113 -> false
+                else -> true
+            }
+        }
+        if(b.size==16) {
+            val first=b[0].toInt() and 255
+            val second=b[1].toInt() and 255
+            if((first and 0xfe)==0xfc) return false
+            if(first==0xfe && (second and 0xc0)==0x80) return false
+            if(first==0x20 && second==0x01 && (b[2].toInt() and 255)==0x0d && (b[3].toInt() and 255)==0xb8) return false
+        }
+        return true
+    }
+
+    private fun requirePublicHttpsHost(hostValue:String) {
+        val host=hostValue.trim().removePrefix("[").removeSuffix("]").trimEnd('.').lowercase()
+        require(host.isNotBlank() && !host.contains(":") && !host.matches(Regex("[0-9.]+")) &&
+            host!="localhost" && !host.endsWith(".localhost") && !host.endsWith(".local") &&
+            !host.endsWith(".internal") && !host.endsWith(".lan") && !host.endsWith(".home.arpa")) {
+            "Private, local and IP-literal API hosts are not allowed."
+        }
+        val addresses=InetAddress.getAllByName(host)
+        require(addresses.isNotEmpty() && addresses.all { isPublicAddress(it) }) {
+            "API host resolves to a private or reserved network address."
+        }
+    }
+
     private fun openHttps(context:Context,profileName:String,path:String,maxBytes:Int):String {
         val profile=apiProfiles(context).firstOrNull { it.name==profileName } ?: error("API profile not found.")
         val base=URL(profile.baseUrl)
+        requirePublicHttpsHost(base.host)
         require(path.length<=1024 && path.matches(Regex("[A-Za-z0-9_./?=&%-]*")) &&
             !path.contains("..") && !path.startsWith("//") && !path.startsWith("http",true)) {
             "Unsafe API relative path."
@@ -149,21 +198,27 @@ object ZIntegrationStore {
         require(archive.size<=2*1024*1024){"Plugin archive exceeds 2 MiB."}
         var manifest:String?=null
         ZipInputStream(ByteArrayInputStream(archive)).use { zip ->
+            var manifestCount=0
+            var expandedBytes=0
             while(true) {
                 val entry=zip.nextEntry?:break
-                require(!entry.name.startsWith("/")&&!entry.name.contains("..")&&!entry.isDirectory){"Unsafe plugin archive entry."}
-                if(entry.name=="plugin.json") {
-                    val out=java.io.ByteArrayOutputStream()
-                    val buffer=ByteArray(4096); var total=0
-                    while(true) {
-                        val count=zip.read(buffer); if(count<0)break
-                        total+=count; require(total<=64*1024){"Plugin manifest is too large."}
-                        out.write(buffer,0,count)
-                    }
-                    manifest=String(out.toByteArray(),Charsets.UTF_8)
+                require(entry.name=="plugin.json" && !entry.isDirectory) {
+                    "Plugin ZIP may contain only one root plugin.json manifest; executable payloads are not accepted."
                 }
+                manifestCount++
+                require(manifestCount==1){"Plugin ZIP contains duplicate manifests."}
+                val out=java.io.ByteArrayOutputStream()
+                val buffer=ByteArray(4096)
+                while(true) {
+                    val count=zip.read(buffer); if(count<0)break
+                    expandedBytes+=count
+                    require(expandedBytes<=64*1024){"Plugin manifest is too large after decompression."}
+                    out.write(buffer,0,count)
+                }
+                manifest=String(out.toByteArray(),Charsets.UTF_8)
                 zip.closeEntry()
             }
+            require(manifestCount==1){"Plugin ZIP must contain exactly one root plugin.json manifest."}
         }
         val json=JSONObject(manifest?:throw IllegalArgumentException("Plugin ZIP must contain a root plugin.json manifest."))
         val name=json.optString("name")

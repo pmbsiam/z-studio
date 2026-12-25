@@ -165,12 +165,12 @@ document.addEventListener("pointerup",event=>{const el=event.target.closest("[da
         }
         project.pages.values.forEach { page ->
             val suffix=page.name
-            out.append("private fun runTask").append(suffix).append("(task:String){val action=when(task){\\n")
-            page.behavior.tasks.forEach { task -> out.append(quote(task.name)).append("->").append(quote(task.action)).append("\\n") }
-            out.append("else->return};runAction").append(suffix).append("(task,action,0)}\\n")
-            out.append("private fun runAction").append(suffix).append("(task:String,action:String,index:Int){when(action){\\n")
+            out.append("private fun runTask").append(suffix).append("(task:String){val action=when(task){\n")
+            page.behavior.tasks.forEach { task -> out.append(quote(task.name)).append("->").append(quote(task.action)).append("\n") }
+            out.append("else->return};runAction").append(suffix).append("(task,action,0)}\n")
+            out.append("private fun runAction").append(suffix).append("(task:String,action:String,index:Int){when(action){\n")
             page.behavior.actions.forEach { (action,steps) ->
-                out.append(quote(action)).append("->when(index){\\n")
+                out.append(quote(action)).append("->when(index){\n")
                 steps.forEachIndexed { stepIndex,step ->
                     out.append(stepIndex).append("->{")
                     when(step.kind) {
@@ -179,16 +179,16 @@ document.addEventListener("pointerup",event=>{const el=event.target.closest("[da
                         "navigate" -> out.append("openPage(").append(quote(step.page)).append(")")
                         else -> out.append("return")
                     }
-                    out.append("}\\n")
+                    out.append("}\n")
                 }
-                out.append("else->finishTask").append(suffix).append("(task)}\\n")
+                out.append("else->finishTask").append(suffix).append("(task)}\n")
             }
-            out.append("else->Unit}}\\n")
-            out.append("private fun finishTask").append(suffix).append("(task:String){when(task){\\n")
-            page.behavior.transitions.forEach { tr -> out.append(quote(tr.afterTask)).append("->openPage(").append(quote(tr.page)).append(")\\n") }
-            out.append("else->Unit}}\\n")
+            out.append("else->Unit}}\n")
+            out.append("private fun finishTask").append(suffix).append("(task:String){when(task){\n")
+            page.behavior.transitions.forEach { tr -> out.append(quote(tr.afterTask)).append("->openPage(").append(quote(tr.page)).append(")\n") }
+            out.append("else->Unit}}\n")
         }
-        out.append("}\\n")
+        out.append("}\n")
         return out.toString()
     }
     private fun layout(raw:String?,width:Boolean):String {
