@@ -119,7 +119,7 @@ function safeMediaUrl(value: string): string | undefined {
   }
 }
 
-function renderElement(element: ZElement, key: string): React.ReactNode {
+type PreviewActivity = (elementId: string, trigger: "click" | "pointer touch") => void;\n\nfunction renderElement(element: ZElement, key: string, onActivity?: PreviewActivity): React.ReactNode {
   const tag = TAGS[element.name];
   if (!tag) {
     return <div key={key} role="note" style={{ color: "#b45309", padding: 6, border: "1px dashed currentColor" }}>
@@ -137,7 +137,7 @@ function renderElement(element: ZElement, key: string): React.ReactNode {
   const inputType = ["text", "email", "number", "password", "search", "tel", "url"].includes(typeValue ?? "") ? typeValue : "text";
   const disabled = element.properties.some(property => property.name === "disabled" && property.value.trim().toLowerCase() === "true");
   const controls = element.properties.some(property => property.name === "controls" && property.value.trim().toLowerCase() === "true");
-  const children = element.children.map((child, index) => renderElement(child, key + "-" + index));
+  const children = element.children.map((child, index) => renderElement(child, key + "-" + index, onActivity));
   const common = {
     key,
     id: id && /^[A-Za-z][A-Za-z0-9]*$/.test(id) ? id : undefined,
@@ -153,13 +153,13 @@ function renderElement(element: ZElement, key: string): React.ReactNode {
   return React.createElement(tag, common, text ?? children);
 }
 
-export function ZPreview({ document }: { document: ZDocument }) {
+export function ZPreview({ document, onActivity }: { document: ZDocument; onActivity?: PreviewActivity }) {
   const elements = document.body.filter((item): item is ZElement => item.kind === "element");
   if (elements.length === 0) {
     return <div style={{ width: "100%", height: "100%", display: "grid", placeItems: "center", color: "#8b8b96", fontSize: 11 }}>No visual elements yet.</div>;
   }
 
   return <div style={{ width: "100%", height: "100%", overflow: "auto", background: "#ffffff", color: "#111827", padding: 8 }}>
-    {elements.map((element, index) => renderElement(element, document.file + "-" + index))}
+    {elements.map((element, index) => renderElement(element, document.file + "-" + index, onActivity))}
   </div>;
 }
