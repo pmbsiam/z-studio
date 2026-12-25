@@ -89,6 +89,8 @@ The author-defined syntax is based on four special characters:
 
 ### 6.1 Property and value
 
+**Author decision (2026-12-25):** Property values may contain spaces and multiple words. Spaces inside a value are part of that value; they do not terminate the statement. The mandatory final `.` still terminates the property statement.
+
 **Author decision (2026-12-25):** Every property statement must end with a period (`.`). The period is mandatory, not optional. A missing terminator is a syntax error and must be reported by the parser; the compiler must not silently insert it.
 
 A property is followed by a colon, a value and a final period.
@@ -304,6 +306,7 @@ These are specification gaps, not permission to invent syntax. The author may de
 
 ## 13. Decisions required before grammar freeze
 
+| ZSPEC-14 | **Resolved:** property values may contain spaces and multiple words; the mandatory final `.` terminates the statement. | Decision recorded 2026-12-25. |
 | ZSPEC-13 | **Resolved:** every property statement must end with a mandatory `.`; missing terminators are syntax errors. | Decision recorded 2026-12-25. |
 | ID | Open decision | Why it matters |
 |---|---|---|
