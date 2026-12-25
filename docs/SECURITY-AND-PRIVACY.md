@@ -1,19 +1,33 @@
-# Security and Privacy Requirements
+# Z Studio Security Baseline
 
-## Secrets
-Never place API keys, OAuth secrets, refresh tokens, signing keys, keystores or passwords in Git. Use OS credential storage locally and encrypted secret stores in CI/cloud. Redact secrets from logs and diagnostics.
+## Implemented desktop-shell controls
 
-## Authentication
-Prefer OAuth authorization-code with PKCE for desktop/public clients. Use short-lived tokens, least-privilege scopes, state/nonce validation, secure redirect handling and revocation. Never embed confidential client secrets in desktop/mobile binaries.
+- Electron renderer uses context isolation, disabled Node integration, sandboxing, web security, no webviews and no insecure-content loading.
+- Renderer-created windows and cross-document navigation are denied.
+- Browser permission prompts are denied by default until a reviewed capability broker exists.
+- Renderer IPC is restricted to the trusted main frame and configured application origin.
+- The preload exposes a narrow, frozen API; it does not expose raw IPC or Node APIs.
+- Open dialogs accept only `.z` files. Source reads and writes are limited to 2 MiB.
+- Renderer-supplied filesystem paths are not accepted for save operations. The main process remembers only paths selected through native open/save dialogs.
+- Saves use a temporary sibling file followed by an atomic rename.
+- A restrictive Content Security Policy is applied to the renderer.
+- Local secret/environment files and signing-key formats are ignored by Git by default.
 
-## Data handling
-Document collected data, purpose, destination, retention, deletion/export behavior and cross-border transfer implications. Validate request/response schemas and use TLS. Avoid collecting unnecessary data.
+## Mandatory controls before compiler/runtime release
 
-## Permissions
-Ask at point of use, explain why, handle denial gracefully and provide revoke controls. Never claim access unless OS/provider confirms it.
+- Implement and test the Z lexer, parser, AST, semantic/type checker and compiler security passes.
+- Implement secret scanning and prove private credentials cannot enter web ZIPs, source maps, APK/AAB files or logs.
+- Implement canonical project-root file resolution with traversal and symlink-escape tests.
+- Implement safe text rendering and context-aware escaping; no implicit HTML or script execution.
+- Implement duplicate-ID checks, hidden-element hit-test/accessibility exclusion and component ID isolation.
+- Implement capability allowlists, per-capability Android permission mapping and Web-target rejection of unsupported low-level code.
+- Implement network destination allowlists, redirect/IP revalidation, SSRF protections, rate limits, bounded retries and idempotency handling.
+- Implement typed expression evaluation with overflow, division-by-zero, recursion and resource limits.
+- Implement secure storage, authorization, encryption/key management, transaction and migration tests.
+- Add unit, integration, fuzz, dependency, artifact-secret-scan and cross-platform security tests.
+- Add a reviewed dependency lockfile and repeatable CI installation; run dependency and release-artifact scanning.
+- Obtain independent security review before describing the product as production-secure.
 
-## Supply chain
-Pin dependencies where practical, review licenses, scan dependencies, generate build provenance and keep signing credentials outside source control.
+## Status semantics
 
-## Diagnostics
-Use structured logs with redaction and stable error codes. Never log authorization headers, tokens, private data or full request bodies by default.
+A green status is permitted only when all mandatory release gates have passed on the exact release commit. The current desktop-shell changes are defense-in-depth hardening, not certification of the unfinished compiler, runtime, integrations or export backends.
