@@ -31,6 +31,7 @@ This Android application is the Z Studio IDE itself, separate from the Z-to-Andr
 - Interactive preview activity bindings and runtime trace debugger with runtime-state reset
 - Web, Android Kotlin, Windows, Linux and macOS source-bundle exporters in Build Center
 - Android Keystore encrypted HTTPS API profiles, public-host checks, same-origin requests and bounded JSON REST capability providers (`apiGet` / `apiRequest`)
+- Reserved root `secrets.z` file encrypted at rest with project-bound Android Keystore AES-GCM; it is excluded from source builds and project ZIP exports
 - Strict declarative plugin ZIP manifest registry; arbitrary plugin code is never extracted or executed
 - SDK Manager with grouped Termux package installation (core developer tools, JDK/Gradle, Android platform tools)
 - Integrated Android app-process shell with project-root initial working directory

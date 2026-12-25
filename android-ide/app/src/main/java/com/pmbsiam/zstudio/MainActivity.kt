@@ -226,12 +226,19 @@ private fun ZStudioApp() {
                 val relative = item.relativeTo(projectDir).invariantSeparatorsPath
                 if (item.isDirectory) loadedFolders.add(relative)
                 else if (item.isFile && item.extension.equals("z", true) && !item.name.startsWith(".")) {
-                    val body = runCatching { item.readText() }.getOrDefault("")
                     if (relative.equals("secrets.z", true)) {
-                        val migrated = runCatching { ZIntegrationStore.saveProjectSecrets(context, currentProject, body) }
-                        if (migrated.isSuccess) item.delete()
-                        else secretWarning = "Could not encrypt legacy secrets.z; plaintext file was retained. Check device Keystore."
-                    } else loadedFiles[relative] = body
+                        if (item.length() > 64 * 1024) {
+                            secretWarning = "Legacy secrets.z exceeds 64 KiB; it was not loaded into memory or exported."
+                        } else {
+                            val body = runCatching { item.readText() }.getOrDefault("")
+                            val migrated = runCatching { ZIntegrationStore.saveProjectSecrets(context, currentProject, body) }
+                            if (migrated.isSuccess) item.delete()
+                            else {
+                                loadedFiles["secrets.z"] = body
+                                secretWarning = "Could not encrypt legacy secrets.z; plaintext file was retained. Check device Keystore."
+                            }
+                        }
+                    } else loadedFiles[relative] = runCatching { item.readText() }.getOrDefault("")
                 }
             }
             val secureSecrets = runCatching { ZIntegrationStore.loadProjectSecrets(context, currentProject) }
@@ -321,7 +328,8 @@ private fun ZStudioApp() {
     }
 
     fun addFile(pathValue: String) {
-        val path = pathValue.trim().replace('\\', '/')
+        val requestedPath = pathValue.trim().replace('\\', '/')
+        val path = if (requestedPath.equals("secrets.z", true)) "secrets.z" else requestedPath
         if (!validRelativePath(path) || files.containsKey(path)) {
             status = "Invalid or existing .z file path"
             return
@@ -372,7 +380,8 @@ private fun ZStudioApp() {
     }
 
     fun renameFile(oldPath: String, newValue: String) {
-        val newPath = newValue.trim().replace('\\', '/')
+        val requestedPath = newValue.trim().replace('\\', '/')
+        val newPath = if (requestedPath.equals("secrets.z", true)) "secrets.z" else requestedPath
         if (oldPath.equals("secrets.z", true)) {
             status = "secrets.z is a reserved secure-vault file and cannot be renamed."
             return
@@ -408,7 +417,13 @@ private fun ZStudioApp() {
     val importFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) runCatching {
             val name = (uri.lastPathSegment ?: "imported.z").substringAfterLast('/').substringAfterLast(':')
-                .replace(Regex("[^A-Za-z0-9_.-]"), "_").let { if (it.endsWith(".z", true)) it else it + ".z" }
+                .replace(Regex("[^A-Za-z0-9_.-]"), "_").let {
+                    when {
+                        it.equals("secrets.z", true) -> "secrets.z"
+                        it.endsWith(".z", true) -> it
+                        else -> it + ".z"
+                    }
+                }
             val body = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
                 ?: error("Unable to read selected file")
             files[name] = body
