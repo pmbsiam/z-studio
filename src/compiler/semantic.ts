@@ -10,7 +10,7 @@ export type ZSemanticResult = {
 
 const IDENTIFIER = /^[A-Za-z][A-Za-z0-9]*$/;
 const POSITION_VALUES = new Set(["left", "right", "top", "bottom", "center", "top left", "top right", "bottom left", "bottom right"]);
-const DIMENSION = /^(?:auto|(?:\d+(?:\.\d+)?)(?:px|cm|in|%)?)$/;
+const DIMENSION = /^(?:\d+(?:\.\d+)?)(?:px|cm|in|%)?$/;
 
 function issue(code: string, message: string, location: ZPosition): ZDiagnostic {
   return { code, severity: "error", message, start: location,
