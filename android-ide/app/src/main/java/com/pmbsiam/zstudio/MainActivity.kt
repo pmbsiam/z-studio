@@ -671,6 +671,7 @@ private fun ZStudioApp() {
                 )
                 "Preview" -> PreviewScreen(
                     roots = activePage?.elements.orEmpty(),
+                    touchBoundIds = activePage?.behavior?.activities?.filter { it.trigger == "pointer touch" }?.map { it.elementId }?.toSet().orEmpty(),
                     runtimeState = runtimeState,
                     runtimeEvents = runtimeEvents,
                     runtimeMessage = runtimeMessage,
@@ -1100,6 +1101,7 @@ private fun TerminalScreen(projectDir: File, onOpenTermux: () -> Unit, onInstall
 @Composable
 private fun PreviewScreen(
     roots: List<ZMobileElement>,
+    touchBoundIds: Set<String>,
     runtimeState: Map<String, String>,
     runtimeEvents: List<ZRuntimeEvent>,
     runtimeMessage: String,
@@ -1117,7 +1119,7 @@ private fun PreviewScreen(
         Spacer(Modifier.height(10.dp))
         Surface(color = Color(0xFF090B10), shape = RoundedCornerShape(20.dp), modifier = Modifier.weight(1f).fillMaxWidth()) {
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp)) {
-                roots.forEach { PreviewNode(it, onElementClick, onElementTouch) }
+                roots.forEach { PreviewNode(it, touchBoundIds, onElementClick, onElementTouch) }
                 if (roots.isEmpty()) Text("No compiled elements. Check the current page.", color = TextMuted, modifier = Modifier.padding(14.dp))
             }
         }
@@ -1133,7 +1135,7 @@ private fun PreviewScreen(
 }
 
 @Composable
-private fun PreviewNode(node: ZMobileElement, onElementClick: (String) -> Unit, onElementTouch: (String) -> Unit) {
+private fun PreviewNode(node: ZMobileElement, touchBoundIds: Set<String>, onElementClick: (String) -> Unit, onElementTouch: (String) -> Unit) {
     val tag = node.name.lowercase()
     val text = node.property("text") ?: node.property("placeholder") ?: ""
     val id = node.property("id")
@@ -1146,9 +1148,14 @@ private fun PreviewNode(node: ZMobileElement, onElementClick: (String) -> Unit, 
         isText -> Text(text.ifBlank { tag }, color = fg,
             fontSize = (node.property("font size")?.filter { it.isDigit() }?.toIntOrNull() ?: if (tag == "h1") 23 else 14).coerceIn(10, 32).sp,
             fontWeight = if (tag.startsWith("h")) FontWeight.Bold else FontWeight.Normal,
-            modifier = Modifier.fillMaxWidth().padding(padding.dp).clickable { id?.let(onElementTouch) })
+            modifier = Modifier.fillMaxWidth().padding(padding.dp).then(
+                if (id != null && id in touchBoundIds) Modifier.clickable { onElementTouch(id) } else Modifier
+            ))
         tag == "button" -> Button(
-            onClick = { id?.let { onElementClick(it); onElementTouch(it) } },
+            onClick = { id?.let { elementId ->
+                onElementClick(elementId)
+                if (elementId in touchBoundIds) onElementTouch(elementId)
+            } },
             modifier = Modifier.fillMaxWidth().padding(padding.dp), shape = RoundedCornerShape(radius.dp)
         ) { Text(text.ifBlank { "Button" }, color = fg) }
         tag == "input" -> OutlinedTextField(
@@ -1163,9 +1170,11 @@ private fun PreviewNode(node: ZMobileElement, onElementClick: (String) -> Unit, 
             Box(contentAlignment = Alignment.Center) { Text(tag.uppercase() + " PREVIEW", color = TextMuted, fontSize = 11.sp) }
         }
         else -> Column(Modifier.fillMaxWidth().padding(vertical = 3.dp).background(bg, RoundedCornerShape(radius.dp))
-            .border(1.dp, Color(0x223D4960), RoundedCornerShape(radius.dp)).padding(padding.dp)) {
+            .border(1.dp, Color(0x223D4960), RoundedCornerShape(radius.dp))
+            .then(if (id != null && id in touchBoundIds) Modifier.clickable { onElementTouch(id) } else Modifier)
+            .padding(padding.dp)) {
             if (text.isNotBlank()) Text(text, color = fg, fontSize = 13.sp)
-            node.children.forEach { PreviewNode(it, onElementClick, onElementTouch) }
+            node.children.forEach { PreviewNode(it, touchBoundIds, onElementClick, onElementTouch) }
         }
     }
 }
