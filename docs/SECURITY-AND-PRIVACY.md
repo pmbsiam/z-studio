@@ -49,3 +49,12 @@ The Windows CI workflow now runs `npm audit --audit-level=moderate`, type-checks
 The first preview renderer now supports a restricted element/property allowlist. Display text is passed as React text children (never `dangerouslySetInnerHTML`), style values are validated before entering inline style objects, media URLs are limited to HTTPS without embedded credentials, and unsupported tags are shown as unsupported rather than dynamically interpreted. No Z-authored event code is executed by this preview yet.
 
 This is an initial parser/preview guard, not a complete secret scanner, file resolver, network policy engine, capability broker or artifact scanner. Those release gates remain mandatory. This is an initial parser-stage guard, not a complete secret scanner, file resolver, safe renderer, network policy engine or artifact scanner. Those release gates remain mandatory.
+
+
+## Implemented compiler/runtime boundary controls
+
+The initial Node-only project resolver uses the selected canonical project directory as its sole page root. It appends the .z extension to restricted ASCII identifiers, rejects symlinks and file-identity changes during open, checks exact filename case, validates UTF-8, blocks secrets.z, and enforces 2 MiB per source file, 128 reachable files and 32 import levels. It never accepts a source-authored filesystem path.
+
+The internal behavior runtime is not an arbitrary code executor. It accepts typed internal IR only; checks element and page symbols against the loaded project; validates work/task/action/activity references; permits only the explicitly supported click and pointer-touch triggers; uses own-property capability lookup; requires trusted host adapters; bounds action steps, waits and concurrency; supports AbortSignal cancellation; and redacts adapter exception details. Act-changer navigation occurs only after its task succeeds.
+
+These are implementation controls with automated tests, not a claim that the entire Z runtime or every host adapter is secure. The future compiler lowering stage and every privileged adapter remain release-gated and must enforce the same trust boundaries.
