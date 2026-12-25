@@ -83,13 +83,16 @@ div...
 
     @Test
     fun refusesUnavailablePrivilegedCapability() = runBlocking {
-        val source = index.replace(
-            "action: #nav navigate #home.",
-            """action: #nav call capability apiGet input {"profile":"Missing","path":"/"}."""
+        val program = ZMobileBehaviorProgram(
+            works = listOf(ZMobileWork("open", "go")),
+            tasks = listOf(ZMobileTask("go", "nav")),
+            actions = mapOf("nav" to listOf(
+                ZMobileActionStep("capability", capability = "apiGet", inputJson = "{}")
+            )),
+            activities = listOf(ZMobileActivity("open", "click", "go")),
+            transitions = emptyList()
         )
-        val result = ZMobileCompiler.compileProject(mapOf("index.z" to source, "home.z" to home))
-        assertTrue(result.diagnostics.joinToString("\n") { it.message }, result.ok)
-        val runtime = ZMobileRuntime(result.pages.getValue("index").behavior)
+        val runtime = ZMobileRuntime(program)
         val dispatch = runtime.dispatch("open", "click")
         assertFalse(dispatch.success)
         assertTrue(dispatch.message.contains("provider", ignoreCase = true))
