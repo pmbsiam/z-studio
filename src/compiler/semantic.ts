@@ -60,7 +60,7 @@ export function analyzeZDocument(document: ZDocument): ZSemanticResult {
       if (value.length === 0 || value.length > 500) diagnostics.push(issue("Z3006", "The act-as role must contain 1–500 characters.", property.location));
     }
     if (property.name === "action") {
-      const navigation = /^#[A-Za-z][A-Za-z0-9]*\\s+navigate\\s+#([A-Za-z][A-Za-z0-9]*)$/.exec(value);
+      const navigation = /^#[A-Za-z][A-Za-z0-9]*\s+navigate\s+#([A-Za-z][A-Za-z0-9]*)$/.exec(value);
       if (navigation) pageReferences.push({ name: navigation[1], location: property.location });
     }
     if (property.name === "act changer") {
