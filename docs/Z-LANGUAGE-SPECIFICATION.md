@@ -84,7 +84,7 @@ The author-defined syntax is based on four special characters:
 |---|---|
 | `:` | Separates a property from its value. |
 | `.` | Terminates a property/value line and encodes element nesting/closing depth. |
-| `@` | References an element ID. |
+| `@` | Reserved special character; not used for canonical element-ID references in this specification. |
 | `#` | Tags/references a page file. |
 
 ### 6.1 Property and value
@@ -135,14 +135,14 @@ File identifiers have no whitespace between `#` and the identifier.
 
 ### 6.4 Element references
 
-An element is assigned/referenced using `@` and an identifier. The draft also mentions the longer form `element:#identifier`.
+**Author decision (2026-12-25):** The canonical element-ID reference form is `element:#identifier`.
 
 ```z
-id: @startbtn.
-click: @startbtn.
+id: startbtn.
+click: element:#startbtn.
 ```
 
-The canonical form and whether both forms remain supported need confirmation.
+The form `@identifier` is not the canonical element-reference syntax and must not be treated as an equivalent alias. Any separate future role for `@` must be specified independently before implementation.
 
 ### 6.5 Naming restrictions
 
@@ -168,7 +168,7 @@ file:#home.
 margin top: 60px.
 margin bottom: 70px.
 
-click: @loginbtn.
+click: element:#loginbtn.
 open: file:#login.
 ```
 
@@ -186,7 +186,7 @@ The blocks use `API:` and `format:`. A receive target can bind data to an elemen
 ```z
 receiving data...
 API: RECEIVE_ENDPOINT_OR_SECURE_REFERENCE.
-target: @feedlist .mp4.
+target: element:#feedlist .mp4.
 arrangement: vertical scroll.
 receiving data...
 
@@ -269,7 +269,7 @@ These are specification gaps, not permission to invent syntax. The author may de
 
 | ID | Open decision | Why it matters |
 |---|---|---|
-| ZSPEC-01 | Are element IDs referenced only as `@id`, or are both `@id` and `element:#id` valid? | Removes duplicate grammar paths. |
+| ZSPEC-01 | **Resolved:** use `element:#id` as the canonical element-ID reference; `@id` is not an alias. | Decision recorded 2026-12-25. |
 | ZSPEC-02 | Are identifiers case-sensitive? Which characters are allowed? | Required for symbol resolution. |
 | ZSPEC-03 | How is opening versus closing of same-name dot-depth tags distinguished? | Required for deterministic parsing. |
 | ZSPEC-04 | Are indentation and blank lines significant, or are dots alone authoritative? | Required for nested blocks and diagnostics. |
