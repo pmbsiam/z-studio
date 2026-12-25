@@ -34,7 +34,7 @@ export function validateZExpression(expression:ZExpression, environment:Readonly
     if(a!=="number"||b!=="number"){diagnostics.push(issue("Z3205","Arithmetic requires numeric operands; + also permits two strings.",node.location));return "unknown";}
     return "number";
    }
-   default:diagnostics.push(issue("Z3206","Unsupported expression node or operator.",node.location));return "unknown";
+   default:diagnostics.push(issue("Z3206","Unsupported expression node or operator.",expression.location));return "unknown";
   }
  };
  return {type:visit(expression),diagnostics};
