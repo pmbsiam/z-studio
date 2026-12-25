@@ -164,7 +164,7 @@ export function createZBehaviorRuntime(
   for (const role of program.roles ?? []) {
     if (!role || typeof role !== "object" || typeof role.description !== "string" ||
         role.description.trim().length === 0 || role.description.length > 500 ||
-        (role.targetId !== undefined && (typeof role.targetId !== "string" || !NAME.test(role.targetId)))) {
+        (role.targetId !== undefined && (typeof role.targetId !== "string" || !NAME.test(role.targetId) || !elementIds.has(role.targetId)))) {
       throw new ZBehaviorConfigurationError("Invalid act-as role declaration.");
     }
     const scope = role.targetId ?? "__page";
