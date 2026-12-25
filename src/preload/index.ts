@@ -8,5 +8,9 @@ contextBridge.exposeInMainWorld("zStudio", Object.freeze({
   openFile: (): Promise<OpenedZFile | null> => ipcRenderer.invoke("z:open"),
   openProject: (): Promise<OpenedProject | null> => ipcRenderer.invoke("z:open-project"),
   saveProjectFile: (name: string, content: string): Promise<SavedZFile | null> => ipcRenderer.invoke("z:save-project-file", { name, content }),
+  createProjectFile: (name: string): Promise<OpenedZFile> => ipcRenderer.invoke("z:create-project-file", { name }),
+  renameProjectFile: (from: string, to: string): Promise<{ from: string; name: string }> => ipcRenderer.invoke("z:rename-project-file", { from, to }),
+  deleteProjectFile: (name: string): Promise<SavedZFile> => ipcRenderer.invoke("z:delete-project-file", { name }),
+  clipboardWriteText: (text: string): Promise<{ written: boolean }> => ipcRenderer.invoke("z:clipboard-write", { text }),
   saveFile: (content: string): Promise<SavedZFile | null> => ipcRenderer.invoke("z:save", { content })
 }));
