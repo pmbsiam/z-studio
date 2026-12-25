@@ -249,7 +249,7 @@ test("behavior runtime requires explicit trusted capability adapters", async () 
   }, { navigate: () => undefined });
   const result = await runtime.dispatch("cameraButton", "pointer touch");
   assert.equal(result[0].status, "error");
-  assert.match(result[0].message, /not registered/);
+  assert.equal(result[0].message, "Behavior execution failed. Inspect redacted developer diagnostics.");
 });
 
 test("behavior runtime rejects dangling task and action references at configuration time", () => {
@@ -290,4 +290,26 @@ test("behavior runtime supports cancellation through AbortSignal-aware capabilit
   const pending = runtime.dispatch("runButton", "click");
   runtime.cancelAll();
   assert.deepEqual(await pending, [{ status: "cancelled", task: "longTask" }]);
+});
+
+test("behavior runtime rejects unsupported event triggers", () => {
+  assert.throws(() => createZBehaviorRuntime({
+    actions: [], tasks: [], works: [],
+    activities: [{ elementId: "buttonOne", trigger: "load", task: "missingTask" }]
+  }, { navigate: () => undefined }), ZBehaviorConfigurationError);
+});
+
+test("behavior runtime redacts trusted adapter exception details", async () => {
+  const runtime = createZBehaviorRuntime({
+    actions: [{ name: "privateFlow", steps: [{ kind: "call capability", capability: "privateService", input: null }] }],
+    tasks: [{ name: "privateTask", action: "privateFlow" }],
+    works: [{ elementId: "privateButton", task: "privateTask" }],
+    activities: [{ elementId: "privateButton", trigger: "click", task: "privateTask" }]
+  }, {
+    navigate: () => undefined,
+    capabilities: { privateService: () => { throw new Error("private-token-should-not-leak"); } }
+  });
+  const result = await runtime.dispatch("privateButton", "click");
+  assert.equal(result[0].status, "error");
+  assert.equal(result[0].message.includes("private-token-should-not-leak"), false);
 });
