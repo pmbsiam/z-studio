@@ -89,6 +89,8 @@ The author-defined syntax is based on four special characters:
 
 ### 6.1 Property and value
 
+**Author decision (2026-12-25):** Every property statement must end with a period (`.`). The period is mandatory, not optional. A missing terminator is a syntax error and must be reported by the parser; the compiler must not silently insert it.
+
 A property is followed by a colon, a value and a final period.
 
 ```z
@@ -302,6 +304,7 @@ These are specification gaps, not permission to invent syntax. The author may de
 
 ## 13. Decisions required before grammar freeze
 
+| ZSPEC-13 | **Resolved:** every property statement must end with a mandatory `.`; missing terminators are syntax errors. | Decision recorded 2026-12-25. |
 | ID | Open decision | Why it matters |
 |---|---|---|
 | ZSPEC-01 | **Resolved:** use `element:#id` as the canonical element-ID reference; `@id` is not an alias. | Decision recorded 2026-12-25. |
