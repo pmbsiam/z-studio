@@ -55,6 +55,8 @@ async function readProjectFile(root: string, name: string): Promise<{ path: stri
   const handle = await open(candidate, "r");
   try {
     const opened = await handle.stat();
+    const canonicalAfterOpen = await realpath(candidate);
+    if (canonicalAfterOpen !== canonical) throw new Error("Page path changed during open; refusing a possible symlink race.");
     if (!opened.isFile() || opened.dev !== before.dev || opened.ino !== before.ino) {
       throw new Error("Page changed while opening; refusing a possible symlink or replacement race.");
     }
