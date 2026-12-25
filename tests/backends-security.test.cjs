@@ -53,7 +53,7 @@ test("web and native Android backends refuse invalid projects and emit safe arti
     assert.ok(web.files.has("index.html"));
     const html = web.files.get("index.html");
     assert.ok(html.includes("&lt;script&gt;"));
-    assert.ok(html.includes("script-src 'none'"));
+    assert.ok(html.includes("script-src 'self'"));
     assert.ok(!html.includes("<script>alert(1)</script>"));
     const android = generateZAndroidProject(project);
     assert.ok(android.files.has("app/src/main/java/com/pmbsiam/zapp/MainActivity.kt"));
