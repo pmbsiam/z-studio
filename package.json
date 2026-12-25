@@ -8,9 +8,10 @@
     "dev": "electron-vite dev",
     "build": "tsc --noEmit && electron-vite build",
     "preview": "electron-vite preview",
-    "dist:win": "npm run build && electron-builder --win nsis portable --publish never",
+    "dist:win": "npm run build && npm run security:scan && electron-builder --win nsis portable --publish never",
     "typecheck": "tsc --noEmit",
-    "test": "tsc --noEmit false --target ES2022 --module commonjs --moduleResolution node --strict --skipLibCheck --outDir .test-dist src/compiler/types.ts src/compiler/lexer.ts src/compiler/parser.ts && node --test tests/compiler.test.cjs"
+    "test": "tsc --noEmit false --target ES2022 --module commonjs --moduleResolution node --strict --skipLibCheck --outDir .test-dist src/compiler/types.ts src/compiler/lexer.ts src/compiler/parser.ts && node --test tests/compiler.test.cjs",
+    "security:scan": "node scripts/scan-artifacts.mjs"
   },
   "dependencies": {
     "@monaco-editor/react": "^4.7.0",
