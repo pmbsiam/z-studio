@@ -4,7 +4,27 @@ export type SupabaseAuthSession = {
   expires_at: number;
 };
 export type SupabaseAuthUser = { id: string; email: string | null };
-export type SupabaseAuthOperation = "signIn" | "signUp" | "refresh" | "signOut";
+export type SupabaseAuthOperation = "signIn" | "signUp" | "refresh" | "signOut" | "exchangeCode";
+import { createHash, randomBytes } from "node:crypto";
+export type SupabasePkcePair = { verifier: string; challenge: string };
+export function createSupabasePkcePair(): SupabasePkcePair {
+  const verifier = randomBytes(32).toString("base64url");
+  const challenge = createHash("sha256").update(verifier, "ascii").digest("base64url");
+  return { verifier, challenge };
+}
+const OAUTH_PROVIDERS = new Set(["apple","azure","bitbucket","discord","facebook","figma","github","gitlab","google","kakao","keycloak","linkedin_oidc","notion","slack_oidc","snapchat","spotify","twitch","twitter","workos","zoom"]);
+export function createSupabaseOAuthUrl(secrets: Record<string,string>, provider: string, redirectTo: string, codeChallenge: string): string {
+  const { url } = config(secrets);
+  if (!OAUTH_PROVIDERS.has(provider) || !/^[A-Za-z0-9_-]{43}$/.test(codeChallenge)) throw new Error("Unsupported OAuth provider or invalid PKCE challenge.");
+  const redirect = new URL(redirectTo);
+  if (redirect.protocol !== "zstudio:" || redirect.hostname !== "auth" || redirect.pathname !== "/callback" || redirect.username || redirect.password || redirect.port || redirect.hash) throw new Error("Invalid Z Studio OAuth callback URL.");
+  const endpoint = new URL("auth/v1/authorize", url);
+  endpoint.searchParams.set("provider", provider);
+  endpoint.searchParams.set("redirect_to", redirect.toString());
+  endpoint.searchParams.set("code_challenge", codeChallenge);
+  endpoint.searchParams.set("code_challenge_method", "s256");
+  return endpoint.toString();
+}
 export type SupabaseAuthResult = {
   session: SupabaseAuthSession | null;
   user: SupabaseAuthUser | null;
@@ -91,7 +111,7 @@ export async function executeSupabaseAuth(
   if (operation === "signIn" || operation === "signUp") {
     body = credentials(input);
     endpoint = new URL(operation === "signIn" ? "auth/v1/token?grant_type=password" : "auth/v1/signup", url);
-  } else if (operation === "refresh") {
+  } else if (operation === "exchangeCode") {\n    if (!isRecord(input) || typeof input.code !== "string" || input.code.length < 8 || input.code.length > 2048 || typeof input.verifier !== "string" || !/^[A-Za-z0-9_-]{43,128}$/.test(input.verifier)) throw new Error("Invalid or missing PKCE callback code/verifier.");\n    endpoint = new URL("auth/v1/token?grant_type=pkce", url);\n    body = { auth_code: input.code, code_verifier: input.verifier };\n  } else if (operation === "refresh") {
     if (!currentSession?.refresh_token || currentSession.refresh_token.length > 8192) throw new Error("No valid saved Supabase refresh token is available.");
     endpoint = new URL("auth/v1/token?grant_type=refresh_token", url);
     body = { refresh_token: currentSession.refresh_token };
@@ -118,7 +138,7 @@ export async function executeSupabaseAuth(
   const data = await readResponse(response);
   const session = sessionFrom(data);
   const user = userSummary(data.user);
-  if ((operation === "signIn" || operation === "refresh") && (!session || !user)) {
+  if ((operation === "signIn" || operation === "refresh" || operation === "exchangeCode") && (!session || !user)) {
     throw new Error("Supabase Auth succeeded without returning a complete session.");
   }
   return { session, user, needsEmailConfirmation: operation === "signUp" && !session };
