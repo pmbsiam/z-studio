@@ -1,5 +1,5 @@
 import { app, BrowserWindow, clipboard, dialog, ipcMain, safeStorage, session } from "electron";
-import { lstat, open, readFile, realpath, rename, rm, writeFile } from "node:fs/promises";
+import { lstat, open, realpath, rename, rm, writeFile } from "node:fs/promises";
 import { basename, dirname, extname, join, relative, resolve, sep, isAbsolute } from "node:path";
 import { loadZProject } from "../compiler/node";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -71,7 +71,18 @@ async function readProjectSecrets(project: { root: string }): Promise<ProjectSec
   if (!info.isFile() || info.isSymbolicLink() || info.size > MAX_SECRET_VAULT_BYTES || await realpath(path) !== path) {
     throw new Error("secrets.z must be a regular encrypted vault file inside the project root.");
   }
-  const envelope = JSON.parse(await readFile(path, "utf8")) as { format?: unknown; ciphertext?: unknown };
+  let envelope: { format?: unknown; ciphertext?: unknown };
+  const handle = await open(path, "r");
+  try {
+    const opened = await handle.stat();
+    if (!opened.isFile() || opened.dev !== info.dev || opened.ino !== info.ino || opened.size > MAX_SECRET_VAULT_BYTES) {
+      throw new Error("secrets.z changed while it was being opened.");
+    }
+    const buffer = Buffer.alloc(MAX_SECRET_VAULT_BYTES + 1);
+    const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0);
+    if (bytesRead > MAX_SECRET_VAULT_BYTES) throw new Error("secrets.z exceeds the encrypted vault size limit.");
+    envelope = JSON.parse(buffer.subarray(0, bytesRead).toString("utf8")) as { format?: unknown; ciphertext?: unknown };
+  } finally { await handle.close(); }
   if (envelope.format !== "z-secret-v1" || typeof envelope.ciphertext !== "string" || envelope.ciphertext.length > MAX_SECRET_VAULT_BYTES) {
     throw new Error("secrets.z has an unsupported or invalid encrypted vault format.");
   }
