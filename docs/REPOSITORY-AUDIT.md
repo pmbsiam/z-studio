@@ -159,3 +159,21 @@ This is a verified build checkpoint for that exact commit, not a claim that all 
 - Patched dependency baseline used: Electron `42.11.16`, electron-builder `26.18.0`, plus explicit overrides for `dompurify`, `minimatch`, `tar` and `semver`.
 
 A subsequent run using Node.js 22 and the stricter moderate-or-higher audit threshold has already passed dependency audit, type-check and parser tests; its Windows packaging/artifact steps were still running when this note was added. The exact current branch head still requires its own completed CI result.
+
+
+## 13. Semantic analysis, project resolver and behavior runtime checkpoint (2026-12-25)
+
+- Branch commit: `57a69fd233595ecb186b4846b25de86fd2c15130`
+- GitHub Actions run: `51789555564`
+- Completed successfully in this run: dependency audit at the moderate threshold, TypeScript type-check and the automated test step.
+- The test file currently contains 41 test cases; the Windows symlink-creation test is intentionally skipped on Windows, while the remaining tests pass.
+- The Windows installer/portable packaging step was still **in progress** when this checkpoint was recorded. Do not treat this commit as a verified packaged release until that step, artifact scanning and upload finish successfully.
+
+Implemented modules:
+- `src/compiler/semantic.ts`: initial semantic symbol/property analysis, page references, approved `act as` role metadata and the supported `act changer: complete act as then load #page.z.` target.
+- `src/compiler/project-resolver.ts`: Node-only, project-root-confined `index.z` dependency loading, exact-case checks, symlink/file identity checks, UTF-8 and size validation, bounded file count/depth, and private secrets exclusion.
+- `src/compiler/behavior-runtime.ts`: typed internal work/task/action/activity IR, act-as role metadata, success-only act-changer transitions, allowlisted host adapters, bounded sequential steps/waits/concurrency and cancellation.
+- `src/compiler/node.ts`: Node-only resolver entry point, kept separate from the browser-safe compiler barrel.
+- The editor displays parser and semantic diagnostics.
+
+Remaining boundaries are deliberate: the behavior runtime consumes internal typed IR, not newly invented Z source syntax. Work/task/action/activity source grammar and compiler lowering are still pending; the project resolver is not yet connected to a multi-file Explorer UI; the runtime is not wired to preview events and has no built-in database, OAuth, network or device-permission provider. No full Z language or production security certification is claimed.
