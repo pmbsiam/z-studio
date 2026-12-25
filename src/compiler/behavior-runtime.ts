@@ -8,12 +8,16 @@ export type ZBehaviorStep =
 export type ZActionDefinition = { name: string; steps: ZBehaviorStep[] };
 export type ZTaskDefinition = { name: string; action: string };
 export type ZWorkBinding = { elementId: string; task: string };
+export type ZRoleDefinition = { targetId?: string; description: string };
+export type ZActChangerDefinition = { afterTask: string; page: string };
 export type ZActivityDefinition = { elementId: string; trigger: ZTrigger; task: string };
 export type ZBehaviorProgram = {
   works: ZWorkBinding[];
   tasks: ZTaskDefinition[];
   actions: ZActionDefinition[];
   activities: ZActivityDefinition[];
+  roles?: ZRoleDefinition[];
+  transitions?: ZActChangerDefinition[];
 };
 
 export type ZBehaviorResult =
@@ -58,7 +62,7 @@ export function createZBehaviorRuntime(
   if (!Number.isInteger(maxConcurrent) || maxConcurrent < 1 || maxConcurrent > 32) throw new ZBehaviorConfigurationError("Invalid concurrency limit.");
   if (!adapters || typeof adapters.navigate !== "function") throw new ZBehaviorConfigurationError("A trusted navigation adapter is required.");
   if (!program || !Array.isArray(program.actions) || !Array.isArray(program.tasks) ||
-      !Array.isArray(program.works) || !Array.isArray(program.activities)) {
+      !Array.isArray(program.works) || !Array.isArray(program.activities) ||\n      (program.roles !== undefined && !Array.isArray(program.roles)) ||\n      (program.transitions !== undefined && !Array.isArray(program.transitions))) {
     throw new ZBehaviorConfigurationError("Behavior program has an invalid structure.");
   }
 
@@ -66,6 +70,8 @@ export function createZBehaviorRuntime(
   const tasks = new Map<string, ZTaskDefinition>();
   const works = new Map<string, string>();
   const activities = new Map<string, ZActivityDefinition[]>();
+  const transitions = new Map<string, string>();
+  const roles: ZRoleDefinition[] = [];
   const state: Record<string, unknown> = Object.create(null) as Record<string, unknown>;
   const controllers = new Set<AbortController>();
   let active = 0;
@@ -133,6 +139,26 @@ export function createZBehaviorRuntime(
     activities.set(activity.elementId, list);
   }
 
+  for (const role of program.roles ?? []) {
+    if (!role || typeof role !== "object" || typeof role.description !== "string" ||
+        role.description.trim().length === 0 || role.description.length > 500 ||
+        (role.targetId !== undefined && (typeof role.targetId !== "string" || !NAME.test(role.targetId)))) {
+      throw new ZBehaviorConfigurationError("Invalid act-as role declaration.");
+    }
+    const scope = role.targetId ?? "__page";
+    if (roles.some(item => (item.targetId ?? "__page") === scope)) throw new ZBehaviorConfigurationError("Duplicate act-as role for the same scope.");
+    roles.push(Object.freeze({ ...role, description: role.description.trim() }));
+  }
+  for (const transition of program.transitions ?? []) {
+    if (!transition || typeof transition !== "object" || typeof transition.afterTask !== "string" ||
+        !tasks.has(transition.afterTask) || typeof transition.page !== "string" ||
+        !NAME.test(transition.page) || transition.page.toLowerCase() === "secrets") {
+      throw new ZBehaviorConfigurationError("Invalid act-changer transition. It must reference a known task and permitted page.");
+    }
+    if (transitions.has(transition.afterTask)) throw new ZBehaviorConfigurationError("A task cannot have multiple act-changer destinations.");
+    transitions.set(transition.afterTask, transition.page);
+  }
+
   const snapshot = (): Readonly<Record<string, unknown>> => Object.freeze({ ...state });
   const abortableWait = (milliseconds: number, signal: AbortSignal): Promise<void> => new Promise((resolve, reject) => {
     if (signal.aborted) { reject(new Error("cancelled")); return; }
@@ -185,6 +211,11 @@ export function createZBehaviorRuntime(
       controllers.add(controller);
       try {
         await executeTask(activity.task, controller.signal);
+        if (controller.signal.aborted) throw new Error("cancelled");
+        const nextPage = transitions.get(activity.task);
+        if (nextPage) {
+          try { await adapters.navigate(nextPage, controller.signal); } catch { throw new Error("act-changer navigation failed"); }
+        }
         results.push({ status: "success", task: activity.task });
       } catch {
         results.push(controller.signal.aborted
@@ -202,6 +233,7 @@ export function createZBehaviorRuntime(
     dispatch,
     cancelAll: () => { for (const controller of controllers) controller.abort(); },
     getState: snapshot,
+    getRoles: () => Object.freeze([...roles]),
     activeCount: () => active
   });
 }
