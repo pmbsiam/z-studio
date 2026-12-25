@@ -108,9 +108,21 @@ export async function executeSupabaseAuth(
   let endpoint: URL;
   let body: Record<string, string> | undefined;
   const headers: Record<string, string> = { apikey: key, Accept: "application/json" };
-  if (operation === "signIn" || operation === "signUp") {
+  if (operation === "signIn") {
     body = credentials(input);
-    endpoint = new URL(operation === "signIn" ? "auth/v1/token?grant_type=password" : "auth/v1/signup", url);
+    endpoint = new URL("auth/v1/token?grant_type=password", url);
+  } else if (operation === "signUp") {
+    body = credentials(input);
+    const options = isRecord(input) ? input : {};
+    const challenge = typeof options.codeChallenge === "string" ? options.codeChallenge : "";
+    const redirectTo = typeof options.redirectTo === "string" ? options.redirectTo : "";
+    if (!/^[A-Za-z0-9_-]{43}$/.test(challenge)) throw new Error("A valid PKCE challenge is required for email signup.");
+    const redirect = new URL(redirectTo);
+    if (redirect.protocol !== "zstudio:" || redirect.hostname !== "auth" || redirect.pathname !== "/callback" || redirect.username || redirect.password || redirect.port || redirect.hash) throw new Error("Invalid email confirmation callback URL.");
+    endpoint = new URL("auth/v1/signup", url);
+    endpoint.searchParams.set("code_challenge", challenge);
+    endpoint.searchParams.set("code_challenge_method", "s256");
+    endpoint.searchParams.set("redirect_to", redirect.toString());
   } else if (operation === "exchangeCode") {
     if (!isRecord(input) || typeof input.code !== "string" || input.code.length < 8 || input.code.length > 2048 || typeof input.verifier !== "string" || !/^[A-Za-z0-9_-]{43,128}$/.test(input.verifier)) throw new Error("Invalid or missing PKCE callback code/verifier.");
     endpoint = new URL("auth/v1/token?grant_type=pkce", url);
