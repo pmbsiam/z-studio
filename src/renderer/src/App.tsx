@@ -24,6 +24,8 @@ declare global {
     deleteSecret: (name:string) => Promise<{deleted:boolean;names:string[]}>;
     supabaseQuery: (input:unknown) => Promise<unknown>;
     supabaseAuthState: () => Promise<{authenticated:boolean;user:{id:string;email:string|null}|null;expiresAt:number|null}>;
+    supabaseOAuth: (provider:string) => Promise<{opened:boolean}>;
+    onSupabaseAuthCallback: (callback:(result:{ok:boolean;message:string})=>void) => (()=>void);
     supabaseSignIn: (email:string,password:string) => Promise<{authenticated:boolean;user:{id:string;email:string|null}|null;expiresAt:number|null}>;
     supabaseSignUp: (email:string,password:string) => Promise<{authenticated:boolean;user:{id:string;email:string|null}|null;expiresAt:number|null;needsEmailConfirmation:boolean}>;
     supabaseSignOut: () => Promise<{authenticated:boolean;user:null;expiresAt:null}>;
@@ -64,6 +66,13 @@ export default function App() {
   const [authBusy,setAuthBusy]=useState(false);
   const [authMessage,setAuthMessage]=useState("");
   const [authState,setAuthState]=useState<{authenticated:boolean;user:{id:string;email:string|null}|null;expiresAt:number|null}>({authenticated:false,user:null,expiresAt:null});
+  useEffect(()=>{
+    const unsubscribe=window.zStudio?.onSupabaseAuthCallback(result=>{
+      setAuthOpen(true);setAuthMessage(result.message);
+      if(result.ok) void window.zStudio?.supabaseAuthState().then(setAuthState).catch(error=>setAuthMessage(error instanceof Error?error.message:"Could not refresh the signed-in account state."));
+    });
+    return ()=>unsubscribe?.();
+  },[]);
   const [secretNames,setSecretNames]=useState<string[]>([]);
   const [secretName,setSecretName]=useState("SUPABASE_URL");
   const [secretValue,setSecretValue]=useState("");
@@ -172,9 +181,18 @@ export default function App() {
       }else{
         const result=await window.zStudio.supabaseSignUp(authEmail,authPassword);setAuthState(result);
         setAuthPassword("");
-        setAuthMessage(result.needsEmailConfirmation?"Account created. Check your email to confirm the address, then sign in.":"Account created and signed in.");
+        setAuthMessage(result.needsEmailConfirmation?"Account created. Open the confirmation link from your email on this device; it will return to Z Studio to finish sign-in.":"Account created and signed in.");
       }
     }catch(error){setAuthMessage(error instanceof Error?error.message:"Supabase Auth request failed.");}
+    finally{setAuthBusy(false);}
+  }
+  async function launchOAuth(provider:string){
+    if(authBusy)return;setAuthBusy(true);setAuthMessage("");
+    try{
+      const result=await window.zStudio?.supabaseOAuth(provider);
+      if(!result?.opened)throw new Error("The external sign-in browser could not be opened.");
+      setAuthMessage("Opening "+provider+" sign-in in your browser. Z Studio will reopen after authorization.");
+    }catch(error){setAuthMessage(error instanceof Error?error.message:"Could not start OAuth sign-in.");}
     finally{setAuthBusy(false);}
   }
   async function signOutSupabase(){
@@ -271,9 +289,11 @@ export default function App() {
       {authState.authenticated&&authState.user?<><div className="auth-account"><b>Signed in</b><span>{authState.user.email||authState.user.id}</span><small>Session refresh is managed by Z Studio and stored encrypted in secrets.z.</small></div><button className="auth-signout" type="button" onClick={signOutSupabase} disabled={authBusy}><LogOut size={14}/> Sign out from this device</button></>:<>
       <div className="auth-tabs"><button type="button" className={authMode==="signIn"?"active":""} onClick={()=>{setAuthMode("signIn");setAuthMessage("");}}>Sign in</button><button type="button" className={authMode==="signUp"?"active":""} onClick={()=>{setAuthMode("signUp");setAuthMessage("");}}>Create account</button></div>
       <form onSubmit={submitAuth}><label>Email<input type="email" value={authEmail} onChange={e=>setAuthEmail(e.target.value)} autoComplete="email" required maxLength={320}/></label><label>Password<input type="password" value={authPassword} onChange={e=>setAuthPassword(e.target.value)} autoComplete={authMode==="signIn"?"current-password":"new-password"} required maxLength={1024}/></label><button className="primary" type="submit" disabled={authBusy}>{authBusy?"Please wait…":authMode==="signIn"?"Sign in securely":"Create Supabase account"}</button></form>
+      <div className="auth-divider"><span>OR CONTINUE WITH</span></div>
+      <div className="oauth-grid"><button type="button" onClick={()=>launchOAuth("google")} disabled={authBusy}>Google</button><button type="button" onClick={()=>launchOAuth("github")} disabled={authBusy}>GitHub</button><button type="button" onClick={()=>launchOAuth("discord")} disabled={authBusy}>Discord</button><button type="button" onClick={()=>launchOAuth("facebook")} disabled={authBusy}>Facebook</button></div>
       </>}
       {authMessage&&<p className="auth-message" role="status">{authMessage}</p>}
-      <small className="auth-footnote">Configure SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY in Secrets first. Passwords are sent only to your configured Supabase Auth endpoint and are not saved by Z Studio.</small>
+      <small className="auth-footnote">Configure SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY in Secrets first. Passwords are sent only to Supabase Auth and are never saved. OAuth and email confirmation return through the zstudio://auth/callback deep link.</small>
     </section></div>}
     {secretsOpen&&<div className="secrets-overlay"><section className="secrets-dialog" role="dialog" aria-modal="true" aria-labelledby="secrets-title"><header><KeyRound size={17}/><b id="secrets-title">PROJECT SECRETS</b><button type="button" onClick={()=>{setSecretsOpen(false);setSecretValue("");}}>×</button></header><p>Values are encrypted by the operating system in secrets.z. The editor and renderer cannot read existing values.</p><form onSubmit={saveSecret}><label>Secret name<input value={secretName} onChange={e=>setSecretName(e.target.value.toUpperCase())} maxLength={64} autoComplete="off" spellCheck={false}/></label><label>Secret value<input type="password" value={secretValue} onChange={e=>setSecretValue(e.target.value)} maxLength={8192} autoComplete="new-password" spellCheck={false} placeholder="Enter or replace secret value"/></label><button className="primary" type="submit">Encrypt and save</button></form><div className="secret-list"><b>Stored names (values hidden)</b>{secretNames.length?secretNames.map(name=><div key={name}><code>{name}</code><button type="button" onClick={()=>removeSecret(name)}>Delete</button></div>):<small>No secrets stored yet.</small>}</div></section></div>}
   </div>;
