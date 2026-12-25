@@ -130,9 +130,9 @@ export async function executeSupabaseQuery(
   const projectUrl = validateSupabaseProjectUrl(secrets.SUPABASE_URL ?? "");
   const apiKey = secrets.SUPABASE_PUBLISHABLE_KEY || secrets.SUPABASE_ANON_KEY || "";
   if (!apiKey) throw new Error("Set SUPABASE_PUBLISHABLE_KEY or SUPABASE_ANON_KEY in secrets.z first.");
-  rejectPrivilegedKey(apiKey);
+  validateApiKey(apiKey);
   const accessToken = secrets.SUPABASE_ACCESS_TOKEN;
-  if (accessToken) rejectPrivilegedKey(accessToken);
+  if (accessToken) validateUserAccessToken(accessToken);
 
   const endpoint = new URL("rest/v1/" + encodeURIComponent(input.table), projectUrl);
   const query = new URLSearchParams();
