@@ -10,7 +10,7 @@ export type {
 } from "./types";
 
 export { analyzeZDocument } from "./semantic";
-export type { ZPageReference, ZSemanticResult } from "./semantic";
+export type { ZPageReference, ZRoleDeclaration, ZPageTransitionDeclaration, ZSemanticResult } from "./semantic";
 export { createZBehaviorRuntime, ZBehaviorConfigurationError } from "./behavior-runtime";
 export type {
   ZTrigger, ZBehaviorStep, ZActionDefinition, ZTaskDefinition,
