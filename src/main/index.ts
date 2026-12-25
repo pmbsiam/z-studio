@@ -308,7 +308,7 @@ async function getBuildEnvironment():Promise<ZBuildEnvironment>{
  if(sdk){platform35=await pathIsDirectory(join(sdk,"platforms","android-35"));try{buildTools35=(await readdir(join(sdk,"build-tools"))).some(x=>/^35\./.test(x));}catch{}}
  const java=commandAvailable("java",["-version"]),node=commandAvailable("node",["--version"]),npm=commandAvailable("npm",["--version"]);
  const host:ZDesktopTarget|null=process.platform==="win32"?"windows":process.platform==="linux"?"linux":process.platform==="darwin"?"macos":null;
- return{platform:process.platform,arch:process.arch,node,npm,java,androidSdk:!!sdk,androidPlatform35,androidBuildTools35:buildTools35,androidReady:!!(java&&sdk&&platform35&&buildTools35),hostDesktopTarget:host,desktopReady:!!(node&&npm&&host)};
+ return{platform:process.platform,arch:process.arch,node,npm,java,androidSdk:!!sdk,androidPlatform35:platform35,androidBuildTools35:buildTools35,androidReady:!!(java&&sdk&&platform35&&buildTools35),hostDesktopTarget:host,desktopReady:!!(node&&npm&&host)};
 }
 function runBuildCommand(command:string,args:string[],cwd:string,timeoutMs:number,env:NodeJS.ProcessEnv):Promise<string>{
  return new Promise((resolveBuild,reject)=>{

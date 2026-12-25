@@ -9,4 +9,6 @@ export type { ZValueType,ZExpression,ZExpressionResult } from "./expression-type
 export { exportZProjectWeb,exportZProjectWebFromDirectory,writeZWebExport,createZWebZip,discoverZProjectWebAssets } from "./backends/web";
 export type { ZWebExport,ZWebExportOptions,ZWebAssetBinding,ZWebZip,ZDiscoveredWebAsset } from "./backends/web";
 export { generateZAndroidProject } from "./backends/android";
+export { generateZDesktopProject } from "./backends/desktop";
 export type { ZAndroidProject } from "./backends/android";
+export type { ZDesktopProject,ZDesktopTarget } from "./backends/desktop";
