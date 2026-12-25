@@ -10,6 +10,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const MAX_SOURCE_BYTES = 2 * 1024 * 1024;
 const openDocuments = new Map<number, string>();
 const projectDocuments = new Map<number, { root: string; files: Map<string, string> }>();
+const supabaseRefreshLocks = new Map<string, Promise<{ session: SupabaseAuthSession | null; user: SupabaseAuthUser | null }>>();
 let win: BrowserWindow | null = null;
 
 function trustedFrame(event: Electron.IpcMainInvokeEvent): void {
@@ -328,9 +329,22 @@ async function loadSavedSupabaseSession(root: string, secrets: ProjectSecrets): 
     }
   } catch { throw new Error("Saved Supabase Auth data is corrupt; sign in again."); }
   if (session && session.expires_at <= Math.floor(Date.now() / 1000) + 60) {
-    const refreshed = await executeSupabaseAuth(secrets, "refresh", undefined, session);
-    session = refreshed.session; user = refreshed.user ?? user;
-    if (session) { secrets[INTERNAL_AUTH_SESSION] = JSON.stringify(session); if (user) secrets[INTERNAL_AUTH_USER] = JSON.stringify(user); await writeProjectSecrets(root, secrets); }
+    const pending = supabaseRefreshLocks.get(root);
+    if (pending) return pending;
+    const refreshing = (async () => {
+      const refreshed = await executeSupabaseAuth(secrets, "refresh", undefined, session);
+      const nextSession = refreshed.session;
+      const nextUser = refreshed.user ?? user;
+      if (nextSession) {
+        secrets[INTERNAL_AUTH_SESSION] = JSON.stringify(nextSession);
+        if (nextUser) secrets[INTERNAL_AUTH_USER] = JSON.stringify(nextUser);
+        await writeProjectSecrets(root, secrets);
+      }
+      return { session: nextSession, user: nextUser };
+    })();
+    supabaseRefreshLocks.set(root, refreshing);
+    try { const latest = await refreshing; session = latest.session; user = latest.user; }
+    finally { if (supabaseRefreshLocks.get(root) === refreshing) supabaseRefreshLocks.delete(root); }
   }
   return { session, user };
 }
