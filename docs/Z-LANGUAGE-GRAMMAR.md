@@ -69,6 +69,7 @@ div...
 - IDs currently accept an English letter followed by English letters or digits.
 - IDs are case-sensitive and duplicate exact IDs within one parsed file are errors.
 - The canonical reference form is `element:#identifier`; the parser checks references against IDs in the same file using exact case.
+- `@identifier` is not an alias for an element reference and is rejected in the supported `click`/`target` reference positions.
 - The restricted file reference form is `file:#name.`.
 - The file identifier cannot contain path separators, periods, drive prefixes, traversal sequences or other filesystem path syntax.
 - Actual project-root resolution, symlink protection and multi-file loading are not implemented by this parser yet.
