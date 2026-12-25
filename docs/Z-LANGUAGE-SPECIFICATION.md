@@ -221,31 +221,38 @@ The ordering and scoping rules for navigation directives, repeated file referenc
 
 ## 8. Backend and API data exchange
 
-The draft defines two named blocks:
+Z uses explicit data-receive and data-transfer blocks:
 
 - `receiving data...` — receive data.
-- `sending data...` — send data.
+- `sending data...` — send/transfer data.
 
-The blocks use `API:` and `format:`. A receive target can bind data to an element and define arrangement.
+**Author decision (2026-12-25):** Data receiving and data transfer use three designated attributes:
+
+1. `api service:` — identifies the API/service provider, for example Firebase.
+2. `value:` — carries the corresponding value or configuration reference.
+3. `format:` — declares the data/file format, for example `.json`, `.mp3`, `.mp4`, `.jpeg` or `.png`.
+
+Illustrative shape (the exact block grammar and value typing remain to be specified):
 
 ```z
 receiving data...
-API: RECEIVE_ENDPOINT_OR_SECURE_REFERENCE.
-target: element:#feedlist .mp4.
-arrangement: vertical scroll.
+api service: Firebase.
+value: SECURE_CREDENTIAL_REFERENCE.
+format: .json.
 receiving data...
 
 sending data...
-API: SEND_ENDPOINT_OR_SECURE_REFERENCE.
-format: .json.
+api service: Firebase.
+value: SECURE_CREDENTIAL_REFERENCE.
+format: .mp4.
 sending data...
 ```
 
-The draft also defines data formats such as `.json`, `.mp4` and `.jpg`, and arrangement modes such as vertical, horizontal and grid.
+The `value` example above is a placeholder, not a final approved credential-reference syntax. The format attribute describes the data/file format; it does not by itself define transport encoding, MIME negotiation or storage behavior.
 
 ### Security constraint
 
-The source draft says API credentials may be placed directly in the API attribute. Z Studio must not allow private provider secrets, service-role keys, OAuth client secrets, signing keys or passwords to be shipped inside source code, web bundles or APK/AAB files. The final language design must distinguish a public endpoint/configuration from a secret credential reference held in a secure vault or trusted backend. The author-facing syntax for that secure reference is not yet approved; do not invent it.
+Z Studio must not allow private provider secrets, service-role keys, OAuth client secrets, signing keys or passwords to be shipped inside source code, web bundles or APK/AAB files. The final language design must distinguish public configuration from secret credentials held in a secure vault or trusted backend. The author-facing syntax for secure credential references is not yet approved; do not invent it.
 
 ### Protocol scope
 
@@ -272,18 +279,38 @@ The runtime should display clear, human-readable messages. The draft gives these
 
 The implementation should also preserve a structured diagnostic code and technical detail for developers, while presenting the readable message in the console. Network errors, permission denial, invalid credentials and provider quota limits must not all be collapsed into one misleading message.
 
-## 11. Device capabilities and permissions
+## 11. Work, task, action and activity model
 
-The author's intended experience is that developers declare an activity such as opening the camera, and Z's permission system handles the required permission flow when the feature is used.
+**Author decision (2026-12-25):** Z does not use `function` as the name for this author-facing behavior model. It has four distinct concepts:
 
-Example:
+- `work` — specifies which element is assigned work / what work an element should perform.
+- `task` — defines a particular task to be performed.
+- `action` — declares how the work proceeds according to its workflow or sequence of steps.
+- `activity` — declares the trigger/event format that starts the work, such as `on click` or `on pointer touch`.
+
+These are separate concepts and must not be collapsed into synonyms. Their exact grammar, nesting, parameter passing, execution order, cancellation and error behavior remain open for author approval.
+
+Illustrative vocabulary only; this is not yet a frozen grammar:
 
 ```z
-button..
-  activity: click.
-  action: open camera.
-button..
+work: element:#submitbtn.
+task: submit form.
+action: validate then send data.
+activity: on click.
 ```
+
+### Device capabilities and permissions
+
+A declared activity/action may request a device capability such as opening the camera. Z's permission system handles the required permission flow when the feature is used. The runtime must:
+- Detect whether the capability and hardware are available.
+- Ask for the relevant OS permission at the time of use.
+- Explain the purpose to the user.
+- Handle denied, restricted, revoked and unavailable states.
+- Never bypass Android, Windows, iOS, browser or other OS security rules.
+
+A universal permission manifest may describe supported capabilities, but each generated app must request only the permissions it actually needs. A single file cannot grant every permission automatically, and web/Android permission models are not identical.
+
+Earlier illustrative syntax such as `activity: click.` and `action: open camera.` must be treated as historical examples only; the event trigger vocabulary and action grammar must follow the four-concept model above.
 
 The runtime must:
 - Detect whether the capability and hardware are available.
@@ -296,13 +323,13 @@ A universal permission manifest may describe supported capabilities, but each ge
 
 ## 12. Features not defined by this draft
 
-**Author decision (2026-12-25):** Z will use a native, Z-defined function and behavior syntax. JavaScript will not be embedded as the language's function syntax and developers will not need to write JavaScript to define Z behavior. The compiler/runtime may use JavaScript internally for web output where appropriate, but that is an implementation detail; it must preserve Z's own language semantics. The function grammar, execution model, data model and standard library must be designed as Z-native features before implementation.
+**Author decision (2026-12-25):** Z will use native, Z-defined behavior syntax. JavaScript will not be embedded as the author-facing behavior language; developers will not need to write JavaScript to define Z behavior. The compiler/runtime may use JavaScript internally for web output where appropriate, but that is an implementation detail; it must preserve Z's own language semantics. The author has subsequently defined the distinct concepts `work`, `task`, `action` and `activity` (see section 11); do not introduce a `function` keyword as a substitute for them. The function grammar, execution model, data model and standard library must be designed as Z-native features before implementation.
 
 The following must not be guessed by the compiler team:
 - Conditional statements and branching syntax.
 - Loops and iteration syntax.
 - Variables, constants, expressions and operators.
-- Functions, parameters, return values and scope.
+- Exact grammar and execution model for `work`, `task`, `action` and `activity`, including parameters, return values and scope.
 - Data types, collections and nullability.
 - Imports/modules beyond the page-file reference model.
 - Error/exception syntax.
@@ -314,7 +341,9 @@ These are specification gaps, not permission to invent syntax. The author may de
 
 ## 13. Decisions required before grammar freeze
 
-| ZSPEC-18 | **Resolved:** Z uses native Z syntax for functions and behavior; JavaScript is not embedded as the author-facing function language. Runtime implementation may use JavaScript internally without exposing it as Z syntax. | Decision recorded 2026-12-25. |
+| ZSPEC-18 | **Clarified:** Z uses native Z behavior syntax, not embedded JavaScript. The author-facing concepts are `work`, `task`, `action` and `activity`; do not substitute a `function` keyword for these concepts. | Decision recorded 2026-12-25. |
+| ZSPEC-19 | **Resolved at concept level:** `work` assigns work to an element; `task` defines a specific task; `action` declares the workflow; `activity` declares the trigger/event (for example, `on click`, `on pointer touch`). Exact grammar and execution semantics remain open. | Decision recorded 2026-12-25. |
+| ZSPEC-20 | **Resolved at attribute level:** data receiving/transferring uses `api service`, `value` and `format`. Examples of formats include `.json`, `.mp3`, `.mp4`, `.jpeg` and `.png`. Exact value typing and secure credential-reference syntax remain open. | Decision recorded 2026-12-25. |
 | ZSPEC-17 | **Partially resolved:** each child follows tag → its properties → its JavaScript-like functions/events → next sibling child. JavaScript-like behavior is a core, equally important language layer. Exact function/event grammar, execution model and interoperability remain open. | Decision recorded 2026-12-25. |
 | ZSPEC-16 | **Resolved:** property order is fully flexible; distinct properties do not depend on one another's position. Repeated identical properties still follow last-declaration-wins. | Decision recorded 2026-12-25. |
 | ZSPEC-15 | **Resolved:** repeated declarations of the same property on one element use the last declaration in source order. | Decision recorded 2026-12-25. |
@@ -329,7 +358,7 @@ These are specification gaps, not permission to invent syntax. The author may de
 | ZSPEC-05 | What is the exact syntax for grid start/span, fixed/movable and scroll behavior? | Layout implementation cannot infer it. |
 | ZSPEC-06 | How are the 9×16, 9×20 and 16×9 grids selected and adapted? | Required for responsive layout. |
 | ZSPEC-07 | What is the approved secure credential-reference syntax for API integrations? | Plaintext secrets cannot be embedded in apps. |
-| ZSPEC-08 | What is the exact syntax and lifecycle for receive/send blocks, events and asynchronous work? | Required for a safe runtime. |
+| ZSPEC-08 | What is the exact syntax and lifecycle for receive/send blocks, `work`, `task`, `action`, `activity` and asynchronous work? | Required for a safe runtime. |
 | ZSPEC-09 | How are multiple page files, default entry page and back navigation resolved? | Required for application navigation. |
 | ZSPEC-10 | What is the low-level mode syntax and what operations are allowed on each platform? | Required for compiler and sandbox design. |
 | ZSPEC-11 | Which error states are language-level results versus runtime console diagnostics? | Required for predictable error handling. |
