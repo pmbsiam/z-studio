@@ -82,3 +82,34 @@ test("allows the documented secure credential placeholder", () => {
   const result = parseZSource("api key: SECURE_CREDENTIAL_REFERENCE.");
   assert.equal(result.ok, true);
 });
+
+test("resolves canonical element references after all IDs are collected", () => {
+  const result = parseZSource(`div...
+  button..
+    click: element:#loginbtn.
+  button..
+  button..
+    id: loginbtn.
+  button..
+div...`);
+  assert.equal(result.ok, true);
+});
+
+test("rejects unresolved element references", () => {
+  const result = parseZSource("click: element:#missingbtn.");
+  assert.equal(result.ok, false);
+  assert.ok(result.diagnostics.some(item => item.code === "Z2008"));
+});
+
+test("resolves element references with exact case only", () => {
+  const result = parseZSource(`div...
+  button..
+    id: LoginBtn.
+  button..
+  button..
+    click: element:#loginbtn.
+  button..
+div...`);
+  assert.equal(result.ok, false);
+  assert.ok(result.diagnostics.some(item => item.code === "Z2008"));
+});
