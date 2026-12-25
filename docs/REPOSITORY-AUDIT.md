@@ -147,3 +147,15 @@ Still not implemented: full formal grammar, semantic/type analysis, executable r
 - Artifact: `Z-Studio-Windows` (about 168 MB; SHA-256 `7d2c953f57230b426b8f52c3d15d8664c9c0bdf5258285bec2c095919184bffe`).
 
 This is a verified build checkpoint for that exact commit, not a claim that all later commits or the full Z language product are complete. Follow-up changes after this commit require their own CI verification. The verified build artifact is a development checkpoint, not a production security certification.
+
+
+## 12. Security and packaging verification checkpoint (2026-12-25)
+
+- Commit: `37de6bbef5a35565d811676b4d4f22c3b2074447`
+- GitHub Actions run: `51787507928`
+- Result: **success**
+- Passed: dependency audit at high severity threshold, TypeScript type-check, Z parser tests, Electron Vite build, Windows NSIS installer, portable package, generated-artifact secret scan and artifact upload.
+- Artifact: `Z-Studio-Windows` (about 216 MB; SHA-256 `aff29fd4e2474a36340c5c6f85fe104523261e6ef458f8028ce264ec8133fa9a`).
+- Patched dependency baseline used: Electron `42.11.16`, electron-builder `26.18.0`, plus explicit overrides for `dompurify`, `minimatch`, `tar` and `semver`.
+
+A subsequent run using Node.js 22 and the stricter moderate-or-higher audit threshold has already passed dependency audit, type-check and parser tests; its Windows packaging/artifact steps were still running when this note was added. The exact current branch head still requires its own completed CI result.
