@@ -640,7 +640,7 @@ private fun ZStudioApp() {
             },
             dismissButton = { TextButton(onClick = {
                 showNewFileDialog = false; showNewFolderDialog = false; showRenameDialog = false
-            }) { Text("Cancel") }
+            }) { Text("Cancel") } }
         )
     }
 }
