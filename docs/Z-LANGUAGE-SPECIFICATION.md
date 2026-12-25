@@ -197,6 +197,22 @@ This rule distinguishes the language's syntax/names from the content displayed b
 
 ## 7. Project entry point and navigation
 
+### 7.1 Page-file placement and preview sizing
+
+**Author proposal (2026-12-25; awaiting clarification):** The project entry file may use the following placement/configuration fields for referenced page files:
+
+- `file:` — selects the page file.
+- `height:` and `width:` — define the page/file's design dimensions.
+- `position:` — defines where the referenced page is placed in the project preview.
+- `time:` — defines its display duration.
+- `act as:` and `act changer:` — author-proposed directives whose exact meanings and grammar are not yet confirmed.
+
+The proposed default position is `left` when no position is specified.
+
+**Author's scaling/coordinate clarification:** A page's own element coordinates/dimensions (for example, a navigation element with `width: 100`) are interpreted within that page's own design coordinate space. When `index.z` assigns the page to a region of the overall preview/screen (for example, a bottom navigation region occupying 8% of screen height), the page's contents are scaled and laid out within that assigned region. Thus, the page's local width value remains 100 in its own coordinate system; it is not automatically interpreted as 100% of the whole device screen. The index-level allocation determines the preview region and the page is fitted into that region while preserving the intended layout.
+
+This is a conceptual rule only. Exact units, aspect-ratio handling, scaling mode, clipping/overflow, anchors and the syntax/semantics of `act as` and `act changer` still require author confirmation before grammar freeze.
+
 **Author confirmation (2026-12-25):** The project's central entry/index file is named exactly `index.z`. It is the designated project entry file; this name is not interchangeable with `index` or another extension. In a multi-page project, `index.z` coordinates the project's page files and navigation.
 
 - Every multi-page project has a central `index.z` file.
