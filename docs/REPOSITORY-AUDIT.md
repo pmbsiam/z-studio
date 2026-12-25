@@ -123,3 +123,16 @@ The desktop shell received source-level hardening:
 - Git ignore rules for local secret/environment files and signing-key files.
 
 These changes have not yet been validated by a local build, automated security tests, Windows package execution or independent review. The compiler, runtime, preview, export and provider integrations remain unimplemented. Do not mark the repository or product fully secure/green until the release gates in `docs/SECURITY-AND-PRIVACY.md` pass.
+
+
+## 10. Follow-up implementation progress (2026-12-25)
+
+The repository has advanced beyond the original scaffold audit:
+- Added a first source-located line lexer and structural AST parser for the currently unambiguous tag/property subset.
+- Connected parser diagnostics to Monaco markers and the Z Studio output panel.
+- Added parser checks for matching tag/dot-depth structure, mandatory property terminators, per-file duplicate IDs, restricted file-reference identifiers and heuristic embedded-credential detection.
+- Added Node built-in tests for the parser and its initial security diagnostics.
+- Corrected the Electron Vite renderer entry-point configuration after CI exposed a missing `build.rollupOptions.input`.
+- CI then reached Windows packaging; the next failure was electron-builder attempting implicit GitHub release publishing without `GH_TOKEN`. The package script now explicitly disables publishing and gives installer/portable artifacts separate names. A later CI run must verify this correction.
+
+Still not implemented: full formal grammar, semantic/type analysis, executable runtime, safe live preview, project-root file resolver, complete secret/artifact scanner, network/integration engine, capability broker, web export, Android/Kotlin backend, Android packaging and independent security review. Do not describe the language toolchain or product as complete.
