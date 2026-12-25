@@ -113,7 +113,7 @@ The semantic pass recognizes the existing author-defined properties:
 - `act as: input collector and database sender.` — records a bounded role description for the page or element scope.
 - `act changer: complete act as then load #home.z.` — declares a page destination to be resolved as `home.z`. The transition is scheduled only after its associated task completes successfully in the behavior runtime.
 
-The role description is metadata; it does not itself connect to a database or grant a capability. The compiler still needs the future approved work/task/action/activity grammar to associate a page transition with the correct executable task. Unsupported act-changer forms are blocking semantic errors.
+The role description is metadata; it does not itself connect to a database or grant a capability. The v0.1 behavior lowering associates an element-scoped `act changer` with the task assigned to that same element by `work`. Unsupported or unbound act-changer forms are blocking lowering errors.
 
 ## 8. Behavior declaration grammar v0.1
 
@@ -158,4 +158,4 @@ Compiler lowering emits `ZBehaviorProgram` IR and rejects unresolved names, dupl
 
 ## 9. Explicitly not defined by this grammar
 
-This structural grammar does not yet define expressions, conditions, loops, variable declarations, data types, conditional statements, loops, arbitrary expressions, API transport blocks, storage, component parameters, style inheritance, and platform capabilities. External platform capabilities require explicitly registered trusted adapters. Unsupported syntax must produce a diagnostic rather than execute as JavaScript or HTML.
+This grammar does not define conditional statements, loops, general expressions, variable declarations, API transport blocks, storage systems, component parameters, style inheritance, or automatic platform capabilities. External platform capabilities require explicitly registered trusted adapters. Unsupported syntax must produce a diagnostic rather than execute as JavaScript or HTML.
