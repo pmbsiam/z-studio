@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import Editor, { type OnMount } from "@monaco-editor/react";
 import type * as Monaco from "monaco-editor";
-import { Activity, Braces, ChevronDown, Code2, FileCode2, FilePlus, FolderOpen, Pencil, Plus, Save, Search, Settings2, Smartphone, Terminal, Trash2, KeyRound } from "lucide-react";
+import { Activity, Braces, ChevronDown, Code2, FileCode2, FilePlus, FolderOpen, Pencil, Plus, Save, Search, Settings2, Smartphone, Terminal, Trash2, KeyRound, UserRound, LogIn, LogOut } from "lucide-react";
 import { registerZLanguage } from "./zLanguage";
 import { parseZSource } from "../../compiler/parser";
 import { analyzeZDocument } from "../../compiler/semantic";
@@ -23,6 +23,10 @@ declare global {
     setSecret: (name:string,value:string) => Promise<{saved:boolean;names:string[]}>;
     deleteSecret: (name:string) => Promise<{deleted:boolean;names:string[]}>;
     supabaseQuery: (input:unknown) => Promise<unknown>;
+    supabaseAuthState: () => Promise<{authenticated:boolean;user:{id:string;email:string|null}|null;expiresAt:number|null}>;
+    supabaseSignIn: (email:string,password:string) => Promise<{authenticated:boolean;user:{id:string;email:string|null}|null;expiresAt:number|null}>;
+    supabaseSignUp: (email:string,password:string) => Promise<{authenticated:boolean;user:{id:string;email:string|null}|null;expiresAt:number|null;needsEmailConfirmation:boolean}>;
+    supabaseSignOut: () => Promise<{authenticated:boolean;user:null;expiresAt:null}>;
     saveFile: (content:string) => Promise<{name:string}|null>;
   } }
 }
@@ -53,6 +57,13 @@ export default function App() {
   const [projectDiagnostics,setProjectDiagnostics]=useState<Array<{code:string;severity:"error"|"warning";message:string;start:{file:string;line:number;column:number;offset:number};end:{file:string;line:number;column:number;offset:number}}>>([]);
   const [projectOpen,setProjectOpen]=useState(false);
   const [secretsOpen,setSecretsOpen]=useState(false);
+  const [authOpen,setAuthOpen]=useState(false);
+  const [authMode,setAuthMode]=useState<"signIn"|"signUp">("signIn");
+  const [authEmail,setAuthEmail]=useState("");
+  const [authPassword,setAuthPassword]=useState("");
+  const [authBusy,setAuthBusy]=useState(false);
+  const [authMessage,setAuthMessage]=useState("");
+  const [authState,setAuthState]=useState<{authenticated:boolean;user:{id:string;email:string|null}|null;expiresAt:number|null}>({authenticated:false,user:null,expiresAt:null});
   const [secretNames,setSecretNames]=useState<string[]>([]);
   const [secretName,setSecretName]=useState("SUPABASE_URL");
   const [secretValue,setSecretValue]=useState("");
@@ -145,6 +156,33 @@ export default function App() {
     const content=projectFiles[name];if(content===undefined)return;
     setTab({name:name+".z",content});setDirty(false);setStatus("Opened "+name+".z");
   }
+  async function openAuth(){
+    if(!projectOpen)return setStatus("Open a project before connecting Supabase Auth.");
+    setAuthOpen(true);setAuthMessage("");
+    try{const state=await window.zStudio?.supabaseAuthState();if(state)setAuthState(state);}
+    catch(error){setAuthMessage(error instanceof Error?error.message:"Could not read Supabase Auth state.");}
+  }
+  async function submitAuth(event:FormEvent<HTMLFormElement>){
+    event.preventDefault();if(authBusy)return;
+    setAuthBusy(true);setAuthMessage("");
+    try{
+      if(!window.zStudio)throw new Error("Desktop Auth bridge is unavailable.");
+      if(authMode==="signIn"){
+        const state=await window.zStudio.supabaseSignIn(authEmail,authPassword);setAuthState(state);setAuthPassword("");setAuthMessage("Signed in successfully. Session is encrypted in secrets.z.");
+      }else{
+        const result=await window.zStudio.supabaseSignUp(authEmail,authPassword);setAuthState(result);
+        setAuthPassword("");
+        setAuthMessage(result.needsEmailConfirmation?"Account created. Check your email to confirm the address, then sign in.":"Account created and signed in.");
+      }
+    }catch(error){setAuthMessage(error instanceof Error?error.message:"Supabase Auth request failed.");}
+    finally{setAuthBusy(false);}
+  }
+  async function signOutSupabase(){
+    if(authBusy)return;setAuthBusy(true);setAuthMessage("");
+    try{const state=await window.zStudio?.supabaseSignOut();if(state)setAuthState(state);setAuthMessage("Signed out from this device.");}
+    catch(error){setAuthMessage(error instanceof Error?error.message:"Supabase sign-out failed.");}
+    finally{setAuthBusy(false);}
+  }
   async function openSecrets(){
     if(!projectOpen)return setStatus("Open a project before managing secrets.z.");
     try{
@@ -212,7 +250,7 @@ export default function App() {
   }
   return <div className="app-shell">
     <header className="topbar"><div className="brand"><div className="brand-mark">Z</div><div><b>Z Studio</b><small>LANGUAGE WORKSPACE</small></div></div>
-      <div className="top-actions"><button onClick={newFile}><Plus size={15}/> New</button><button onClick={openFile}><FolderOpen size={15}/> Open</button><button onClick={openProject}><FolderOpen size={15}/> Open Project</button><button className="primary" onClick={saveFile}><Save size={15}/> Save</button><button onClick={openSecrets} disabled={!projectOpen}><KeyRound size={15}/> Secrets</button><span className="version">PREVIEW 0.1.0</span></div>
+      <div className="top-actions"><button onClick={newFile}><Plus size={15}/> New</button><button onClick={openFile}><FolderOpen size={15}/> Open</button><button onClick={openProject}><FolderOpen size={15}/> Open Project</button><button className="primary" onClick={saveFile}><Save size={15}/> Save</button><button onClick={openSecrets} disabled={!projectOpen}><KeyRound size={15}/> Secrets</button><button onClick={openAuth} disabled={!projectOpen}><UserRound size={15}/> Supabase Auth</button><span className="version">PREVIEW 0.1.0</span></div>
     </header>
     <div className="menubar"><span>File</span><span>Edit</span><span>Selection</span><span>View</span><span>Run</span><span>Help</span><div className="spacer"/><span className="workspace-label">Z LANGUAGE PROJECT <ChevronDown size={13}/></span></div>
     <main className="workbench">
@@ -229,6 +267,14 @@ export default function App() {
       <aside className="preview"><div className="preview-head"><span><Smartphone size={14}/> LIVE PREVIEW</span><span className="preview-tag">9:16</span></div><div className="phone-frame"><div className="phone-screen">{compilation.ok ? <ZPreview document={compilation.ast} onActivity={(elementId,trigger)=>{if(behaviorRuntime)void behaviorRuntime.dispatch(elementId,trigger);}} /> : <div className="preview-placeholder"><div className="preview-icon"><Code2 size={25}/></div><b>Preview paused</b><p>Fix the Z syntax diagnostics to refresh the preview.</p></div>}</div></div><div className="preview-foot">MOBILE CANVAS · 9:16</div></aside>
     </main>
     <footer className="statusbar"><span><Braces size={13}/> Z</span><span>{lines} lines</span><span>{tab.content.length} characters</span><div className="spacer"/><span>{status}</span><span>Windows · Desktop</span></footer>
+    {authOpen&&<div className="secrets-overlay"><section className="secrets-dialog auth-dialog" role="dialog" aria-modal="true" aria-labelledby="auth-title"><header><UserRound size={17}/><b id="auth-title">SUPABASE AUTH</b><button type="button" onClick={()=>{setAuthOpen(false);setAuthPassword("");}}>×</button></header>
+      {authState.authenticated&&authState.user?<><div className="auth-account"><b>Signed in</b><span>{authState.user.email||authState.user.id}</span><small>Session refresh is managed by Z Studio and stored encrypted in secrets.z.</small></div><button className="auth-signout" type="button" onClick={signOutSupabase} disabled={authBusy}><LogOut size={14}/> Sign out from this device</button></>:<>
+      <div className="auth-tabs"><button type="button" className={authMode==="signIn"?"active":""} onClick={()=>{setAuthMode("signIn");setAuthMessage("");}}>Sign in</button><button type="button" className={authMode==="signUp"?"active":""} onClick={()=>{setAuthMode("signUp");setAuthMessage("");}}>Create account</button></div>
+      <form onSubmit={submitAuth}><label>Email<input type="email" value={authEmail} onChange={e=>setAuthEmail(e.target.value)} autoComplete="email" required maxLength={320}/></label><label>Password<input type="password" value={authPassword} onChange={e=>setAuthPassword(e.target.value)} autoComplete={authMode==="signIn"?"current-password":"new-password"} required maxLength={1024}/></label><button className="primary" type="submit" disabled={authBusy}>{authBusy?"Please wait…":authMode==="signIn"?"Sign in securely":"Create Supabase account"}</button></form>
+      </>}
+      {authMessage&&<p className="auth-message" role="status">{authMessage}</p>}
+      <small className="auth-footnote">Configure SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY in Secrets first. Passwords are sent only to your configured Supabase Auth endpoint and are not saved by Z Studio.</small>
+    </section></div>}
     {secretsOpen&&<div className="secrets-overlay"><section className="secrets-dialog" role="dialog" aria-modal="true" aria-labelledby="secrets-title"><header><KeyRound size={17}/><b id="secrets-title">PROJECT SECRETS</b><button type="button" onClick={()=>{setSecretsOpen(false);setSecretValue("");}}>×</button></header><p>Values are encrypted by the operating system in secrets.z. The editor and renderer cannot read existing values.</p><form onSubmit={saveSecret}><label>Secret name<input value={secretName} onChange={e=>setSecretName(e.target.value.toUpperCase())} maxLength={64} autoComplete="off" spellCheck={false}/></label><label>Secret value<input type="password" value={secretValue} onChange={e=>setSecretValue(e.target.value)} maxLength={8192} autoComplete="new-password" spellCheck={false} placeholder="Enter or replace secret value"/></label><button className="primary" type="submit">Encrypt and save</button></form><div className="secret-list"><b>Stored names (values hidden)</b>{secretNames.length?secretNames.map(name=><div key={name}><code>{name}</code><button type="button" onClick={()=>removeSecret(name)}>Delete</button></div>):<small>No secrets stored yet.</small>}</div></section></div>}
   </div>;
 }
