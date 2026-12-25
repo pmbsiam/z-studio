@@ -24,10 +24,15 @@ jobs:
         run: npm test
       - name: Build app (pull requests)
         if: github.event_name == 'pull_request'
-        run: npm run build
+        run: |
+          npm run build
+          npm run security:scan
       - name: Build Windows installer and portable app
         if: github.event_name != 'pull_request'
         run: npm run dist:win
+      - name: Scan packaged artifacts
+        if: github.event_name != 'pull_request'
+        run: npm run security:scan
       - name: Upload Windows packages
         if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@v4
