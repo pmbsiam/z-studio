@@ -31,3 +31,15 @@
 ## Status semantics
 
 A green status is permitted only when all mandatory release gates have passed on the exact release commit. The current desktop-shell changes are defense-in-depth hardening, not certification of the unfinished compiler, runtime, integrations or export backends.
+
+
+## Initial compiler-stage controls now implemented
+
+The initial Z lexer/parser now adds source-located blocking diagnostics for:
+- malformed property statements and missing mandatory final periods;
+- mismatched element closing tags, invalid dot-depth nesting and unclosed elements;
+- duplicate IDs within one parsed file;
+- file references that do not match the restricted `file:#name` identifier form;
+- likely hard-coded credentials in sensitive property names and common token/key formats, with diagnostic messages that do not echo the detected value.
+
+A Node built-in test suite covers these cases and case-sensitive IDs. This is an initial parser-stage guard, not a complete secret scanner, file resolver, safe renderer, network policy engine or artifact scanner. Those release gates remain mandatory.
