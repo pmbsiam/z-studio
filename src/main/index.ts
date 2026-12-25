@@ -329,7 +329,7 @@ async function loadSavedSupabaseSession(root: string, secrets: ProjectSecrets): 
   } catch { throw new Error("Saved Supabase Auth data is corrupt; sign in again."); }
   if (session && session.expires_at <= Math.floor(Date.now() / 1000) + 60) {
     const refreshed = await executeSupabaseAuth(secrets, "refresh", undefined, session);
-    session = refreshed.session; user = refreshed.user;
+    session = refreshed.session; user = refreshed.user ?? user;
     if (session) { secrets[INTERNAL_AUTH_SESSION] = JSON.stringify(session); if (user) secrets[INTERNAL_AUTH_USER] = JSON.stringify(user); await writeProjectSecrets(root, secrets); }
   }
   return { session, user };
@@ -385,6 +385,7 @@ ipcMain.handle("z:supabase-auth-sign-up", async (event, payload: unknown) => {
   const secrets = await readProjectSecrets(project);
   const result = await executeSupabaseAuth(secrets, "signUp", payload);
   if (result.session && result.user) { secrets[INTERNAL_AUTH_SESSION] = JSON.stringify(result.session); secrets[INTERNAL_AUTH_USER] = JSON.stringify(result.user); }
+  else { delete secrets[INTERNAL_AUTH_SESSION]; delete secrets[INTERNAL_AUTH_USER]; }
   await writeProjectSecrets(root, secrets);
   return { ...publicAuthState(result), needsEmailConfirmation: result.needsEmailConfirmation };
 });
