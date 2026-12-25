@@ -6,7 +6,7 @@ const { loadZProject } = require("../.test-dist/compiler/project-resolver.js");
 const { createZBehaviorRuntime, ZBehaviorConfigurationError } = require("../.test-dist/compiler/behavior-runtime.js");
 const { lowerZBehavior } = require("../.test-dist/compiler/behavior-lowering.js");
 const { executeSupabaseQuery, validateSupabaseProjectUrl } = require("../.test-dist/main/supabase-rest.js");
-const { executeSupabaseAuth } = require("../.test-dist/main/supabase-auth.js");
+const { executeSupabaseAuth, createSupabasePkcePair, createSupabaseOAuthUrl } = require("../.test-dist/main/supabase-auth.js");
 const fs = require("node:fs/promises");
 const os = require("node:os");
 const path = require("node:path");
@@ -689,4 +689,44 @@ test("Supabase Auth rejects privileged API keys and malformed credentials before
     called = true; return new Response("{}", { status: 200 });
   }), /valid email address/);
   assert.equal(called, false);
+});
+
+
+test("Supabase PKCE verifier uses SHA-256 and OAuth URL pins provider, callback and S256", () => {
+  const pair = createSupabasePkcePair();
+  assert.match(pair.verifier, /^[A-Za-z0-9_-]{43}$/);
+  assert.match(pair.challenge, /^[A-Za-z0-9_-]{43}$/);
+  const url = new URL(createSupabaseOAuthUrl({
+    SUPABASE_URL: "https://example.supabase.co",
+    SUPABASE_PUBLISHABLE_KEY: "sb_publishable_test"
+  }, "google", "zstudio://auth/callback?flow=abcdefghijklmnopqrstuvwx", pair.challenge));
+  assert.equal(url.origin, "https://example.supabase.co");
+  assert.equal(url.pathname, "/auth/v1/authorize");
+  assert.equal(url.searchParams.get("provider"), "google");
+  assert.equal(url.searchParams.get("code_challenge"), pair.challenge);
+  assert.equal(url.searchParams.get("code_challenge_method"), "s256");
+  assert.equal(url.searchParams.get("redirect_to"), "zstudio://auth/callback?flow=abcdefghijklmnopqrstuvwx");
+});
+
+test("Supabase PKCE callback exchange posts one-time code and verifier and rejects malformed inputs", async () => {
+  let request;
+  const result = await executeSupabaseAuth({
+    SUPABASE_URL: "https://example.supabase.co",
+    SUPABASE_PUBLISHABLE_KEY: "sb_publishable_test"
+  }, "exchangeCode", { code: "one-time-auth-code", verifier: "v".repeat(43) }, null, async (url, init) => {
+    request = { url: String(url), init };
+    return new Response(JSON.stringify({ access_token: "pkce-access", refresh_token: "pkce-refresh", expires_in: 3600, user: { id: "pkce-user", email: "oauth@example.com" } }), { status: 200 });
+  });
+  assert.equal(request.url, "https://example.supabase.co/auth/v1/token?grant_type=pkce");
+  assert.deepEqual(JSON.parse(request.init.body), { auth_code: "one-time-auth-code", code_verifier: "v".repeat(43) });
+  assert.equal(result.user.id, "pkce-user");
+  await assert.rejects(() => executeSupabaseAuth({
+    SUPABASE_URL: "https://example.supabase.co", SUPABASE_PUBLISHABLE_KEY: "sb_publishable_test"
+  }, "exchangeCode", { code: "short", verifier: "bad" }, null, async () => new Response("{}", { status: 200 })), /Invalid or missing PKCE/);
+});
+
+test("Supabase OAuth rejects unsupported providers and non-Z-Studio callback URLs", () => {
+  const secrets = { SUPABASE_URL: "https://example.supabase.co", SUPABASE_PUBLISHABLE_KEY: "sb_publishable_test" };
+  assert.throws(() => createSupabaseOAuthUrl(secrets, "unknown-provider", "zstudio://auth/callback", "A".repeat(43)), /Unsupported OAuth provider/);
+  assert.throws(() => createSupabaseOAuthUrl(secrets, "google", "https://attacker.example/callback", "A".repeat(43)), /Invalid Z Studio OAuth callback/);
 });
