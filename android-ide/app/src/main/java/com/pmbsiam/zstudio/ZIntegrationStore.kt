@@ -133,13 +133,21 @@ object ZIntegrationStore {
         }
     }
 
-    private fun openHttps(context:Context,profileName:String,path:String,maxBytes:Int):String {
+    private fun openHttps(context:Context,profileName:String,path:String,maxBytes:Int,method:String="GET",body:String?=null):String {
         val profile=apiProfiles(context).firstOrNull { it.name==profileName } ?: error("API profile not found.")
         val base=URL(profile.baseUrl)
         requirePublicHttpsHost(base.host)
+        require(method in setOf("GET","POST","PUT","PATCH","DELETE")) { "Unsupported API HTTP method." }
         require(path.length<=1024 && path.matches(Regex("[A-Za-z0-9_./?=&%-]*")) &&
             !path.contains("..") && !path.startsWith("//") && !path.startsWith("http",true)) {
             "Unsafe API relative path."
+        }
+        if(body!=null) {
+            require(method in setOf("POST","PUT","PATCH") && body.toByteArray(Charsets.UTF_8).size<=64*1024) {
+                "JSON request body is allowed only for POST, PUT or PATCH and is limited to 64 KiB."
+            }
+            val parsed=runCatching { org.json.JSONTokener(body).nextValue() }.getOrNull()
+            require(parsed is JSONObject || parsed is JSONArray) { "API request body must be a valid JSON object or array." }
         }
         val target=URL(base,path.removePrefix("/"))
         require(target.protocol=="https" && target.host.equals(base.host,true) && target.port==base.port && target.userInfo==null) {
@@ -147,13 +155,18 @@ object ZIntegrationStore {
         }
         val connection=target.openConnection() as HttpURLConnection
         try {
-            connection.requestMethod="GET"
+            connection.requestMethod=method
             connection.connectTimeout=8000
             connection.readTimeout=8000
             connection.instanceFollowRedirects=false
             connection.setRequestProperty("Accept","application/json")
             val token=prefs(context).getString("token:"+profileName,null)?.let { decrypt(it) }
             if(!token.isNullOrEmpty())connection.setRequestProperty("Authorization","Bearer "+token)
+            if(body!=null) {
+                connection.doOutput=true
+                connection.setRequestProperty("Content-Type","application/json; charset=utf-8")
+                connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+            }
             val code=connection.responseCode
             val stream=if(code in 200..299) connection.inputStream else connection.errorStream
             val body=stream?.use { input ->
@@ -176,12 +189,20 @@ object ZIntegrationStore {
     }
     fun executeCapability(context:Context,capability:String,inputJson:String):String {
         require(plugins(context).any { capability in it.capabilities }) { "No installed plugin has registered capability '"+capability+"'." }
-        require(capability=="apiGet") { "Capability provider is not available for '"+capability+"'." }
+        require(capability in setOf("apiGet","apiRequest")) { "Capability provider is not available for '"+capability+"'." }
+        require(inputJson.length<=16*1024) { "Capability input exceeds 16 KiB." }
         val input=JSONObject(inputJson)
         val profile=input.optString("profile")
         require(profile.matches(Regex("[A-Za-z][A-Za-z0-9_-]{0,31}"))) { "Invalid API profile name." }
         val path=input.optString("path","")
-        return openHttps(context,profile,path,128*1024)
+        if(capability=="apiGet") {
+            require(!input.has("body")&&!input.has("method")) { "apiGet accepts only profile and path." }
+            return openHttps(context,profile,path,128*1024)
+        }
+        val method=input.optString("method","GET").uppercase()
+        val bodyValue=input.opt("body")
+        val body=if(bodyValue==null||bodyValue==JSONObject.NULL)null else bodyValue.toString()
+        return openHttps(context,profile,path,128*1024,method,body)
     }
 
     private fun pluginArray(context:Context):JSONArray=runCatching { JSONArray(prefs(context).getString("plugins","[]")) }.getOrDefault(JSONArray())
