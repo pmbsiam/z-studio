@@ -471,7 +471,7 @@ ipcMain.handle("z:secrets-set", async (event, payload: unknown) => {
   if (!payload || typeof payload !== "object" || !("name" in payload) || !("value" in payload)) throw new Error("Invalid secret update request.");
   const { name, value } = payload as { name: unknown; value: unknown };
   assertSecretName(name);
-  if (name === INTERNAL_AUTH_SESSION || name === INTERNAL_AUTH_USER) throw new Error("This name is reserved for the protected Auth session manager.");
+  if (name === INTERNAL_AUTH_SESSION || name === INTERNAL_AUTH_USER || name === INTERNAL_AUTH_PENDING) throw new Error("This name is reserved for the protected Auth session manager.");
   if (typeof value !== "string" || value.length === 0 || Buffer.byteLength(value, "utf8") > MAX_SECRET_VALUE_BYTES) throw new Error("Secret values must be non-empty and no larger than 8 KiB.");
   const { project, root } = await getProjectForSecrets(event);
   const secrets = await readProjectSecrets(project); secrets[name] = value; await writeProjectSecrets(root, secrets);
@@ -481,7 +481,7 @@ ipcMain.handle("z:secrets-delete", async (event, payload: unknown) => {
   trustedFrame(event);
   if (!payload || typeof payload !== "object" || !("name" in payload)) throw new Error("Invalid secret deletion request.");
   const name = (payload as { name: unknown }).name; assertSecretName(name);
-  if (name === INTERNAL_AUTH_SESSION || name === INTERNAL_AUTH_USER) throw new Error("Protected Auth session entries cannot be deleted through the Secrets editor.");
+  if (name === INTERNAL_AUTH_SESSION || name === INTERNAL_AUTH_USER || name === INTERNAL_AUTH_PENDING) throw new Error("Protected Auth session entries cannot be deleted through the Secrets editor.");
   const { project, root } = await getProjectForSecrets(event);
   const secrets = await readProjectSecrets(project);
   if (!Object.hasOwn(secrets, name)) return { deleted: false, names: visibleSecretNames(secrets) };
