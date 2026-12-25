@@ -3,3 +3,19 @@
 .explorer-actions button{display:grid;place-items:center;width:27px;height:25px;border:1px solid #343744;border-radius:5px;background:#1b1d26;color:#aeb2c1;cursor:pointer}
 .explorer-actions button:hover:not(:disabled){background:#292c38;color:#fff}
 .explorer-actions button:disabled{opacity:.35;cursor:not-allowed}
+
+.secrets-overlay{position:fixed;inset:0;z-index:50;display:grid;place-items:center;background:rgba(0,0,0,.68);backdrop-filter:blur(5px);padding:24px}
+.secrets-dialog{width:min(520px,100%);max-height:85vh;overflow:auto;background:#171923;border:1px solid #3a3e4d;border-radius:12px;padding:20px;box-shadow:0 24px 80px rgba(0,0,0,.5);color:#e7e9f2}
+.secrets-dialog header{display:flex;align-items:center;gap:9px;margin-bottom:12px}
+.secrets-dialog header button{margin-left:auto;background:transparent;border:0;color:#c6c9d4;font-size:22px;cursor:pointer}
+.secrets-dialog p{color:#aeb3c2;font-size:12px;line-height:1.5}
+.secrets-dialog form{display:grid;gap:12px;margin:18px 0}
+.secrets-dialog label{display:grid;gap:6px;color:#c9ccda;font-size:12px}
+.secrets-dialog input{width:100%;box-sizing:border-box;background:#101219;color:#f4f5fa;border:1px solid #393e4d;border-radius:6px;padding:10px;font:inherit}
+.secrets-dialog form button{justify-self:start;border:0;border-radius:6px;background:#7458ee;color:white;padding:9px 14px;cursor:pointer}
+.secret-list{border-top:1px solid #333746;padding-top:14px;display:grid;gap:8px}
+.secret-list>b{font-size:12px;color:#cdd0dc}
+.secret-list>div{display:flex;align-items:center;justify-content:space-between;background:#11141c;border-radius:5px;padding:8px}
+.secret-list code{font-size:12px;color:#c7c9ff}
+.secret-list button{background:transparent;color:#ff9999;border:1px solid #74434a;border-radius:5px;padding:4px 8px;cursor:pointer}
+.secret-list small{color:#9ba1b1}
