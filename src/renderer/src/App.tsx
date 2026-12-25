@@ -61,6 +61,7 @@ export default function App() {
     try {
       return createZBehaviorRuntime(lowering.program, {
         navigate: page => {
+          if (dirty) throw new Error("Save current changes before navigating.");
           const content = projectFiles[page];
           if (content === undefined) throw new Error("Page is not loaded in the current project.");
           setTab({ name: page + ".z", content });
@@ -70,7 +71,7 @@ export default function App() {
         onStateChange: state => setStatus("Behavior state updated · " + Object.keys(state).length + " value(s)")
       });
     } catch { return null; }
-  }, [compilation.ok, lowering, projectFiles]);
+  }, [compilation.ok, lowering, projectFiles, dirty]);
   const handleEditorMount: OnMount = (editor, monaco: typeof Monaco) => {
     registerZLanguage(monaco);
     editorRef.current = editor;
