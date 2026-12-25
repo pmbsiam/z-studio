@@ -172,10 +172,13 @@ The draft prohibits hyphens (`-`) and underscores (`_`) in Z property/tag/identi
 
 **Author decision (2026-12-25):** Z identifiers are case-sensitive. Names that differ only by letter case are distinct identifiers; for example, `LoginBtn` and `loginbtn` are different IDs. The same exact spelling and case must be used when referencing an identifier.
 
-**Author decision (2026-12-25):** All Z language keywords, element/tag names, property names and identifiers (including IDs and file names) must use English letters/names. Property values and user-facing content may use any language, including Bengali and other Unicode scripts, wherever the value type supports text. For example:
+**Author decision (2026-12-25):** All Z language keywords, element/tag names, property names and identifiers (including IDs and file names) must use English letters/names. Property values and user-facing content may use any language, including Bengali and other Unicode scripts, wherever the value type supports text. Multiple languages may be used together in the same `.z` file without any language restriction; there is no single-language-per-file rule. The compiler, editor, preview and generated targets must preserve supported Unicode text. For example:
 
 ```z
 text: স্বাগতম.
+title: Welcome.
+caption: आपका स्वागत है.
+label: مرحباً.
 color: blue.
 id: loginbutton.
 ```
@@ -302,7 +305,7 @@ These are specification gaps, not permission to invent syntax. The author may de
 | ID | Open decision | Why it matters |
 |---|---|---|
 | ZSPEC-01 | **Resolved:** use `element:#id` as the canonical element-ID reference; `@id` is not an alias. | Decision recorded 2026-12-25. |
-| ZSPEC-02 | **Partially resolved:** identifiers are case-sensitive and language names/keywords are English; property values and user-facing text may use any language. Exact identifier character rules and reserved words remain open. | Decisions recorded 2026-12-25. |
+| ZSPEC-02 | **Partially resolved:** identifiers are case-sensitive and language names/keywords are English; property values and user-facing text may use any language. Multiple languages may coexist in one `.z` file without restriction. Exact identifier character rules and reserved words remain open. | Decisions recorded 2026-12-25. |
 | ZSPEC-03 | **Resolved:** the first matching `tag..` occurrence opens; the next same-name, same-dot-count occurrence closes it, subject to valid nesting. | Decision recorded 2026-12-25. |
 | ZSPEC-04 | **Resolved:** indentation is optional and readability-only; dot count alone determines nesting. | Decision recorded 2026-12-25. |
 | ZSPEC-05 | What is the exact syntax for grid start/span, fixed/movable and scroll behavior? | Layout implementation cannot infer it. |
