@@ -55,7 +55,7 @@ export default function App() {
     const diagnostics = [...parsed.diagnostics, ...semantic.diagnostics];
     return { ...parsed, semantic, diagnostics, ok: parsed.ok && semantic.diagnostics.every(item => item.severity !== "error") };
   }, [tab.content, tab.name]);
-  const lowering = useMemo(() => lowerZBehavior(compilation.ast, compilation.semantic, projectOpen ? Object.keys(projectFiles) : [tab.name.replace(/\\.z$/i, "")]), [compilation, projectOpen, projectFiles, tab.name]);
+  const lowering = useMemo(() => lowerZBehavior(compilation.ast, compilation.semantic, projectOpen ? Object.keys(projectFiles) : [tab.name.replace(/\.z$/i, "")]), [compilation, projectOpen, projectFiles, tab.name]);
   const behaviorRuntime = useMemo(() => {
     if (!compilation.ok || !lowering.ok) return null;
     try {
