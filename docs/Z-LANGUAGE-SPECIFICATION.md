@@ -239,6 +239,21 @@ click: element:#loginbtn.
 open: file:#login.
 ```
 
+
+### 7.2 Page role and post-completion transition
+
+**Author decision (2026-12-25):** `act as:` declares the role/responsibility a page or element performs. Example: `input collector and database sender` means the page/element collects user input and sends it to a database.
+
+**Author decision (2026-12-25):** `act changer:` declares what transition/change should happen after the declared `act as:` work has completed. The author's example is to complete the `act as:` work and then load the `home.z` page, referenced as `#home.z`.
+
+Illustrative author example (the exact punctuation, file-reference form and completion criteria still need grammar confirmation):
+```z
+act as: input collector and database sender.
+act changer: complete act as then load #home.z.
+```
+
+The runtime must not navigate to the next page until the relevant `act as:` work has completed successfully, unless a separately approved error/timeout/cancellation rule specifies otherwise. The exact definition of completion (including database acknowledgement, validation failures and retry behavior) remains open.
+
 The ordering and scoping rules for navigation directives, repeated file references, default route, back navigation and navigation history remain unresolved.
 
 ## 8. Backend and API data exchange
@@ -382,6 +397,7 @@ These are specification gaps, not permission to invent syntax. The author may de
 | ZSPEC-23 | **Resolved:** `index.z` page layout supports both percentage-based dimensions and fixed dimensions; percentage dimensions are relative to the assigned preview region, while fixed dimensions use the stated unit. | Decision recorded 2026-12-25. |
 | ZSPEC-24 | **Resolved:** supported `position` values are `left`, `right`, `top`, `bottom`, `center`, `top left`, `top right`, `bottom left` and `bottom right`; placement applies to a page/element occupying less than the full screen, while full-screen content needs no placement. | Decision recorded 2026-12-25. |
 | ZSPEC-25 | **Resolved at capability level:** `time:` supports both automatic advance to the next page after a duration and timed display followed by close/hide. Mode-selection syntax and edge cases remain open. | Decision recorded 2026-12-25. |
+| ZSPEC-26 | **Resolved at concept level:** `act as:` declares a page/element role or responsibility (example: input collection and database sending); `act changer:` declares the transition after that work completes (example: then load `#home.z`). Exact grammar and completion/error semantics remain open. | Decision recorded 2026-12-25. |
 | ZSPEC-17 | **Partially resolved:** each child follows tag → its properties → its JavaScript-like functions/events → next sibling child. JavaScript-like behavior is a core, equally important language layer. Exact function/event grammar, execution model and interoperability remain open. | Decision recorded 2026-12-25. |
 | ZSPEC-16 | **Resolved:** property order is fully flexible; distinct properties do not depend on one another's position. Repeated identical properties still follow last-declaration-wins. | Decision recorded 2026-12-25. |
 | ZSPEC-15 | **Resolved:** repeated declarations of the same property on one element use the last declaration in source order. | Decision recorded 2026-12-25. |
