@@ -96,7 +96,8 @@ div...
 | `Z3004` | Unsupported position value |
 | `Z3005` | Invalid page reference |
 | `Z3006` | Empty role/transition/error declaration |
-| `Z3007` | Element ID declared outside an element |\n| `Z3008` | Unsupported or unsafe act-changer declaration |
+| `Z3007` | Element ID declared outside an element |
+| `Z3008` | Unsupported or unsafe act-changer declaration |
 | `Z3010` | Project import depth limit exceeded |
 | `Z3011` | Project file-count limit exceeded |
 | `Z3012` | Attempt to import secrets.z |
