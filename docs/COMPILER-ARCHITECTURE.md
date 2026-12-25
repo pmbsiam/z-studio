@@ -13,7 +13,7 @@ The editor currently runs the lexer, parser and semantic analyzer on the active 
 `analyzeZDocument(document)` currently:
 - Builds a case-sensitive element symbol table.
 - Builds per-element effective-property maps in source order, so the last declaration of the same property wins.
-- Collects `file:#identifier` page dependencies, including declarations at the document root.
+- Collects `file:#identifier` page dependencies and the approved `act changer: complete act as then load #page.z.` destination, including declarations at the document root.\n- Extracts `act as` role metadata with an optional element ID scope.
 - Validates approved position values and basic width/height numeric values and units.
 - Rejects empty `act as`, `act changer` and `error` declarations.
 - Reports source-located diagnostics without executing source values.
@@ -44,7 +44,7 @@ The internal model keeps the author's concepts separate:
 - **task** selects one action.
 - **action** is an ordered sequence of typed steps.
 - **activity** binds an approved trigger (`click` or `pointer touch`) to the task assigned to that element.
-- **act as** is represented as bounded role metadata.
+- **act as** is extracted by semantic analysis as bounded page/element role metadata.
 - **act changer** is represented as a page transition that runs only after its associated task completes successfully. Transition targets must exist in the loaded project page symbol list.
 
 Current action steps:
