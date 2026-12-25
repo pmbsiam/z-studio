@@ -78,3 +78,17 @@ The first desktop capability adapter is `clipboardWriteText`. It accepts only a 
 - The app does not create tables, alter policies, or claim that a project is connected until a user supplies valid project credentials and the provider confirms a request. Users must configure Data API access and correct RLS policies in their Supabase project.
 
 This is a first constrained provider adapter, not a complete integration suite or a production-security certification. OS account compromise, malicious local processes, project folder access by other desktop applications, and database policy mistakes remain outside the guarantees of this vault.
+
+
+## Supabase Auth account and session lifecycle
+
+The desktop Supabase Auth adapter supports email/password sign-up, sign-in, refresh-token exchange and sign-out of the current device session. It calls only the configured Supabase project's public Auth endpoints over HTTPS; the project URL and publishable/legacy anon key are validated in the main process. Service-role and Supabase secret keys are rejected.
+
+- Email and password are accepted only for the immediate sign-up/sign-in request. Passwords are not written to the project vault, source, logs or renderer storage.
+- Access and refresh tokens are stored together as an internal, non-user-editable entry inside the OS-encrypted `secrets.z` vault. The renderer receives only the authenticated flag, user ID/email and expiry timestamp; it never receives either token.
+- Before an Auth-state read or PostgREST operation, the main process refreshes a session when it is within 60 seconds of expiry. The rotated refresh token is atomically persisted before the next operation.
+- Database requests automatically use the saved user's access token, so Supabase RLS evaluates the authenticated user. Without a saved session, the existing publishable/anon behavior remains.
+- Sign-out requests `scope=local` and clears the local encrypted session only after the remote sign-out succeeds; other devices are not intentionally signed out.
+- Sign-up correctly handles projects that require email confirmation: no authenticated session is claimed until Supabase returns one.
+
+This is email/password Auth only. OAuth/PKCE provider login, MFA flows, password recovery/change, email-change verification, account deletion, deep-link callback handling, and a dedicated session-revocation UI are not implemented. Session refresh is demand-driven (on Auth-state read and database calls), not a background timer. No live user account was available for provider-side end-to-end verification; automated tests use mocked HTTP responses and do not claim a live Supabase connection.
