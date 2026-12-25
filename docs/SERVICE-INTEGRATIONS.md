@@ -56,12 +56,62 @@ Cricbuzz API; ESPN API; Sportradar; API-Football; TheSportsDB; NewsAPI; GNews; N
 
 Some entries are data services, SDKs, datasets, simulators or test endpoints rather than general-purpose production APIs. OpenAI Gym is a reinforcement-learning toolkit, not a hosted general API. JSONPlaceholder is a mock REST service for development/testing, not a production data backend. Treat each according to its actual product type.
 
+### Web Scraping, Automation & Browsers
+Puppeteer; Playwright; Selenium; Apify; ScrapingBee; ZenRows; Bright Data; Oxylabs; Browserless; Zapier API; Make (Integromat) API; n8n API; IFTTT API; Pipedream; Bardeen; Phantombuster.
+
+Browser automation engines (Puppeteer, Playwright, Selenium) are primarily developer/runtime tools, not necessarily hosted APIs. Z Studio should provide a controlled automation runtime for supported desktop/server targets; Android app support is limited by Android sandboxing and background-execution rules. Hosted scraping/automation providers require their own accounts and documented APIs. Respect site terms, robots directives where applicable, privacy, copyright, rate limits, authentication boundaries and anti-abuse controls. Do not bypass CAPTCHAs, paywalls, access controls or provider security restrictions.
+
+### Storage, CDN & File Management
+Backblaze B2; Wasabi; Bunny.net (BunnyCDN); Fastly; Akamai; Box API; Dropbox API; OneDrive API; MEGA API; Pinata (IPFS); Infura; Storj; MinIO; DigitalOcean Spaces; Google Cloud Storage; pCloud API.
+
+Implement provider-specific upload/download, resumable or multipart transfers where supported, signed URLs, checksums, metadata, lifecycle policies, access controls and deletion. Android file access must use Storage Access Framework or appropriate scoped-storage APIs and user-granted access. IPFS pinning does not guarantee permanent availability unless the storage/pinning arrangement provides it.
+
+### AI Voice, Video & Avatar Generation
+HeyGen API; Synthesia API; D-ID API; Runway API; Luma Dream Machine API; Kling AI API; Suno API (unofficial; no production adapter unless an official, authorized API becomes available); Udio API (verify official API access); Play.ht; Murf.ai; WellSaid Labs; DeepL API; Google Cloud Translation; AssemblyAI; Rev.ai; Speechmatics; Descript API.
+
+For every generative provider, verify official API availability, model access, commercial-use rights, voice/likeness consent, watermarking, quotas and billing. Unofficial or reverse-engineered APIs must not be represented as official, stable or supported; keep them disabled unless the user explicitly requests a separately labelled experimental connector and its use is lawful and permitted.
+
+### CMS, Blogging & Content
+WordPress REST API; Contentful; Strapi; Sanity.io; Ghost API; Prismic; Storyblok; Hygraph (GraphCMS); Directus; Webflow API; Medium API; Hashnode API; Dev.to API; Substack API.
+
+Publishing integrations must respect account ownership, OAuth scopes, editorial permissions, platform rate limits and content licensing. Some platforms may not expose public write APIs for every content type.
+
+### Design, PDF & Document Processing
+Figma API; Canva Connect API; Adobe Creative Cloud API; Bannerbear; Placid; PDF.co; DocuSign API; Dropbox Sign (HelloSign); PandaDoc; iLovePDF API; CloudConvert; Zamzar; OCR.space; Google Cloud Vision; Tesseract OCR; QR Code Generator API; Barcode Lookup API.
+
+Tesseract OCR is an embeddable local engine rather than a hosted API. PDF/document integrations must preserve file integrity, handle large files safely, validate signatures and respect document confidentiality. E-signature workflows require account permissions and jurisdiction-appropriate consent/audit records.
+
+### Cybersecurity, VPN & Network
+VirusTotal API; Shodan API; Have I Been Pwned API; AbuseIPDB; Cloudflare Radar; IPQualityScore; Abstract API; WhoisXML API; SSL Labs API; SecurityTrails; Censys; ZeroBounce (Email Verification); Hunter.io; NeverBounce.
+
+Security intelligence connectors must be used for defensive, authorized purposes. Respect provider terms, API keys, query quotas and data handling rules. Do not use these integrations to facilitate unauthorized scanning, credential theft, doxxing or intrusion.
+
+### Travel, Food & Lifestyle
+Amadeus API; Skyscanner API; Booking.com API; Expedia API; Airbnb API; Uber API; Lyft API; Yelp API; Zomato API; Spoonacular (Food & Recipe); Edamam; Nutritionix; Open Food Facts; Ticketmaster API; Eventbrite API; Meetup API.
+
+Travel, rideshare, booking and marketplace APIs frequently require partner approval, affiliate enrollment or restricted commercial agreements. Do not assume a public API exists merely because a consumer app or website exists. Booking, pricing and availability must be retrieved live from an authorized source before being shown as confirmed.
+
+### Education, Books & Dictionary
+Google Books API; Open Library API; Goodreads API; Merriam-Webster API; Oxford Dictionaries API; Free Dictionary API; Wikipedia API; WolframAlpha API; Khan Academy API; Coursera API; Udemy Affiliate API; Duolingo API.
+
+Check current API availability, academic/affiliate terms and content licensing. Public web content is not automatically licensed for bulk extraction or redistribution.
+
+### Government, Space & Open Data
+World Bank API; United Nations (UN) Data API; IMF Data API; OpenFDA; WHO API; USGS Earthquake API; OpenAQ (Air Quality); ISS Location API; Hubble Space Telescope data/services; CERN Open Data; Data.gov.
+
+Prefer official open-data portals, document dataset provenance and update timestamps, and clearly distinguish observational data from forecasts or derived estimates.
+
+### Developer Utilities, Testing & DevOps
+Docker Hub API; Kubernetes API; Jenkins API; CircleCI API; Travis CI API; Terraform Cloud API; Postman API; Swagger / OpenAPI; Ngrok API; LocalTunnel; Sentry; Bugsnag; Rollbar; SonarQube API; Snyk API; npm Registry API; PyPI API; Maven Central API.
+
+These integrations include APIs, protocols, local developer tools and package registries. Z Studio should distinguish local executable tools from remote APIs and require explicit installation, permissions and version checks before running tools. Kubernetes and CI/CD credentials require least privilege and clear environment targeting.
+
 ## Special provider notes
 - Claude: use Anthropic's official API/SDK and current model/region/plan availability. Do not confuse Developer API credentials with organization-admin credentials.
 - ZEGOCLOUD: official site https://www.zegocloud.com/. Evaluate official Android SDKs and documented services such as real-time audio/video, live streaming and signaling only where currently supported. Use secure server-side token generation and never ship server secrets in the app.
 - Cloudinary: use Cloud Name and API Key as documented; keep API Secret server-side. Generate signed upload signatures on a trusted backend or use a restricted unsigned preset when appropriate.
 - Google AI Studio: treat it as a developer/product interface for Gemini API setup, not as an assumption that the Studio UI itself is a callable runtime API.
-- Midjourney, IMDb, Yahoo Finance and any other provider with uncertain, restricted, partner-only or changing API access: verify current official access and terms before marking the integration available. Do not invent endpoints or rely on unofficial scraping as an equivalent API.
+- Midjourney, IMDb, Yahoo Finance, Suno, Udio, Airbnb, Booking.com and any other provider with uncertain, restricted, partner-only or changing API access: verify current official access and terms before marking the integration available. Do not invent endpoints or rely on unofficial scraping as an equivalent API.
 
 ## Provider capability lifecycle and status model
 
