@@ -4,6 +4,7 @@ import { basename, dirname, extname, join, relative, resolve, sep, isAbsolute } 
 import { loadZProject } from "../compiler/node";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { executeSupabaseQuery } from "./supabase-rest";
+import { executeSupabaseAuth, type SupabaseAuthSession, type SupabaseAuthUser } from "./supabase-auth";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const MAX_SOURCE_BYTES = 2 * 1024 * 1024;
@@ -34,6 +35,10 @@ function senderWindow(event: Electron.IpcMainInvokeEvent): BrowserWindow {
 const MAX_SECRET_VALUE_BYTES = 8192;
 const MAX_SECRET_PLAINTEXT_BYTES = 64 * 1024;
 const MAX_SECRET_FILE_BYTES = 96 * 1024;
+const MAX_SECRET_VAULT_BYTES = MAX_SECRET_FILE_BYTES;
+const INTERNAL_AUTH_SESSION = "Z_INTERNAL_SUPABASE_AUTH_SESSION";
+const INTERNAL_AUTH_USER = "Z_INTERNAL_SUPABASE_AUTH_USER";
+const visibleSecretNames = (secrets: ProjectSecrets) => Object.keys(secrets).filter(name => name !== INTERNAL_AUTH_SESSION && name !== INTERNAL_AUTH_USER).sort();
 type ProjectSecrets = Record<string, string>;
 
 async function assertSecureSecretStorage(): Promise<void> {
@@ -307,41 +312,99 @@ ipcMain.handle("z:delete-project-file", async (event, payload: unknown) => {
   return { name: name + ".z" };
 });
 
+async function loadSavedSupabaseSession(root: string, secrets: ProjectSecrets): Promise<{ session: SupabaseAuthSession | null; user: SupabaseAuthUser | null }> {
+  let session: SupabaseAuthSession | null = null;
+  let user: SupabaseAuthUser | null = null;
+  try {
+    const value: unknown = JSON.parse(secrets[INTERNAL_AUTH_SESSION] ?? "null");
+    if (value && typeof value === "object" && !Array.isArray(value)) {
+      const item = value as Record<string, unknown>;
+      if (typeof item.access_token === "string" && typeof item.refresh_token === "string" && typeof item.expires_at === "number" && item.access_token.length <= 8192 && item.refresh_token.length <= 8192) session = { access_token: item.access_token, refresh_token: item.refresh_token, expires_at: item.expires_at };
+    }
+    const profile: unknown = JSON.parse(secrets[INTERNAL_AUTH_USER] ?? "null");
+    if (profile && typeof profile === "object" && !Array.isArray(profile)) {
+      const item = profile as Record<string, unknown>;
+      if (typeof item.id === "string") user = { id: item.id, email: typeof item.email === "string" ? item.email : null };
+    }
+  } catch { throw new Error("Saved Supabase Auth data is corrupt; sign in again."); }
+  if (session && session.expires_at <= Math.floor(Date.now() / 1000) + 60) {
+    const refreshed = await executeSupabaseAuth(secrets, "refresh", undefined, session);
+    session = refreshed.session; user = refreshed.user;
+    if (session) { secrets[INTERNAL_AUTH_SESSION] = JSON.stringify(session); if (user) secrets[INTERNAL_AUTH_USER] = JSON.stringify(user); await writeProjectSecrets(root, secrets); }
+  }
+  return { session, user };
+}
+function publicAuthState(result: { session: SupabaseAuthSession | null; user: SupabaseAuthUser | null }) {
+  return { authenticated: !!result.session, user: result.user, expiresAt: result.session?.expires_at ?? null };
+}
 ipcMain.handle("z:secrets-list", async event => {
   trustedFrame(event);
   const { project } = await getProjectForSecrets(event);
-  return Object.keys(await readProjectSecrets(project)).sort();
+  return visibleSecretNames(await readProjectSecrets(project));
 });
 ipcMain.handle("z:secrets-set", async (event, payload: unknown) => {
   trustedFrame(event);
   if (!payload || typeof payload !== "object" || !("name" in payload) || !("value" in payload)) throw new Error("Invalid secret update request.");
   const { name, value } = payload as { name: unknown; value: unknown };
   assertSecretName(name);
+  if (name === INTERNAL_AUTH_SESSION || name === INTERNAL_AUTH_USER) throw new Error("This name is reserved for the protected Auth session manager.");
   if (typeof value !== "string" || value.length === 0 || Buffer.byteLength(value, "utf8") > MAX_SECRET_VALUE_BYTES) throw new Error("Secret values must be non-empty and no larger than 8 KiB.");
   const { project, root } = await getProjectForSecrets(event);
-  const secrets = await readProjectSecrets(project);
-  secrets[name] = value;
-  await writeProjectSecrets(root, secrets);
-  return { saved: true, names: Object.keys(secrets).sort() };
+  const secrets = await readProjectSecrets(project); secrets[name] = value; await writeProjectSecrets(root, secrets);
+  return { saved: true, names: visibleSecretNames(secrets) };
 });
 ipcMain.handle("z:secrets-delete", async (event, payload: unknown) => {
   trustedFrame(event);
   if (!payload || typeof payload !== "object" || !("name" in payload)) throw new Error("Invalid secret deletion request.");
-  const name = (payload as { name: unknown }).name;
-  assertSecretName(name);
+  const name = (payload as { name: unknown }).name; assertSecretName(name);
+  if (name === INTERNAL_AUTH_SESSION || name === INTERNAL_AUTH_USER) throw new Error("Protected Auth session entries cannot be deleted through the Secrets editor.");
   const { project, root } = await getProjectForSecrets(event);
   const secrets = await readProjectSecrets(project);
-  if (!Object.hasOwn(secrets, name)) return { deleted: false, names: Object.keys(secrets).sort() };
-  delete secrets[name];
+  if (!Object.hasOwn(secrets, name)) return { deleted: false, names: visibleSecretNames(secrets) };
+  delete secrets[name]; await writeProjectSecrets(root, secrets);
+  return { deleted: true, names: visibleSecretNames(secrets) };
+});
+ipcMain.handle("z:supabase-auth-state", async event => {
+  trustedFrame(event);
+  const { project, root } = await getProjectForSecrets(event);
+  return publicAuthState(await loadSavedSupabaseSession(root, await readProjectSecrets(project)));
+});
+ipcMain.handle("z:supabase-auth-sign-in", async (event, payload: unknown) => {
+  trustedFrame(event);
+  const { project, root } = await getProjectForSecrets(event);
+  const secrets = await readProjectSecrets(project);
+  const result = await executeSupabaseAuth(secrets, "signIn", payload);
+  if (!result.session || !result.user) throw new Error("Supabase did not return a signed-in session.");
+  secrets[INTERNAL_AUTH_SESSION] = JSON.stringify(result.session); secrets[INTERNAL_AUTH_USER] = JSON.stringify(result.user);
   await writeProjectSecrets(root, secrets);
-  return { deleted: true, names: Object.keys(secrets).sort() };
+  return publicAuthState(result);
+});
+ipcMain.handle("z:supabase-auth-sign-up", async (event, payload: unknown) => {
+  trustedFrame(event);
+  const { project, root } = await getProjectForSecrets(event);
+  const secrets = await readProjectSecrets(project);
+  const result = await executeSupabaseAuth(secrets, "signUp", payload);
+  if (result.session && result.user) { secrets[INTERNAL_AUTH_SESSION] = JSON.stringify(result.session); secrets[INTERNAL_AUTH_USER] = JSON.stringify(result.user); }
+  await writeProjectSecrets(root, secrets);
+  return { ...publicAuthState(result), needsEmailConfirmation: result.needsEmailConfirmation };
+});
+ipcMain.handle("z:supabase-auth-sign-out", async event => {
+  trustedFrame(event);
+  const { project, root } = await getProjectForSecrets(event);
+  const secrets = await readProjectSecrets(project);
+  const saved = await loadSavedSupabaseSession(root, secrets);
+  if (saved.session) await executeSupabaseAuth(secrets, "signOut", undefined, saved.session);
+  delete secrets[INTERNAL_AUTH_SESSION]; delete secrets[INTERNAL_AUTH_USER];
+  await writeProjectSecrets(root, secrets);
+  return { authenticated: false, user: null, expiresAt: null };
 });
 ipcMain.handle("z:supabase-query", async (event, payload: unknown) => {
   trustedFrame(event);
-  const { project } = await getProjectForSecrets(event);
+  const { project, root } = await getProjectForSecrets(event);
   const secrets = await readProjectSecrets(project);
-  const controller = new AbortController();
-  return executeSupabaseQuery(secrets, payload, controller.signal);
+  const saved = await loadSavedSupabaseSession(root, secrets);
+  const effectiveSecrets = saved.session ? { ...secrets, SUPABASE_ACCESS_TOKEN: saved.session.access_token } : secrets;
+  return executeSupabaseQuery(effectiveSecrets, payload, new AbortController().signal);
 });
 
 ipcMain.handle("z:clipboard-write", (event, payload: unknown) => {
