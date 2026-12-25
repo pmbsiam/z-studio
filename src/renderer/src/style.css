@@ -39,3 +39,39 @@
 .oauth-grid button{background:#20232d;color:#e0e2ec;border:1px solid #3a3e4d;border-radius:6px;padding:10px;cursor:pointer}
 .oauth-grid button:hover:not(:disabled){background:#2b2e3c;border-color:#7665c7}
 .oauth-grid button:disabled{opacity:.5;cursor:wait}
+
+.web-export-dialog{width:min(760px,100%);max-height:90vh}
+.web-export-dialog>header{display:flex;align-items:center;gap:9px}
+.web-export-dialog>header button{margin-left:auto;border:0;background:transparent;color:#aeb2c1;cursor:pointer}
+.web-export-intro{color:#999eaf;line-height:1.6}
+.web-project-summary{display:grid;grid-template-columns:90px 1fr 70px 1fr;gap:8px;padding:12px;background:#20222d;border:1px solid #343744;border-radius:8px;margin:14px 0}
+.web-project-summary span,.web-section-title,.web-report-heading,.web-output-list>b{font-size:10px;letter-spacing:.8px;color:#858a9c}
+.web-project-summary b{font-size:12px}
+.web-section-title{display:flex;align-items:center;gap:7px;margin:15px 0 10px;color:#b7b0e7}
+.web-asset-form{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.web-asset-form label{display:flex;flex-direction:column;gap:6px;color:#9da1b1;font-size:11px}
+.web-asset-form input,.web-asset-form select{min-width:0;width:100%;background:#10121a;border:1px solid #393d4c;border-radius:6px;padding:9px;color:#e5e7ef}
+.web-source-field{grid-column:1/-1}
+.web-asset-form>button,.web-export-actions>button{display:flex;align-items:center;justify-content:center;gap:7px;border:1px solid #414555;background:#252835;color:#e0e2ec;border-radius:6px;padding:9px 12px;cursor:pointer}
+.web-asset-form>button{grid-column:1/-1;justify-self:end}
+.web-asset-form button:disabled,.web-export-actions button:disabled{opacity:.45;cursor:not-allowed}
+.web-binding-list{margin-top:10px;border:1px solid #303442;border-radius:7px;max-height:130px;overflow:auto}
+.web-binding-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 10px;border-bottom:1px solid #2b2e39}
+.web-binding-row:last-child{border-bottom:0}
+.web-binding-row b,.web-binding-row small{display:block}
+.web-binding-row b{font-size:11px}
+.web-binding-row small{font-size:10px;color:#888d9e;margin-top:4px;overflow-wrap:anywhere}
+.web-binding-row button{border:0;background:transparent;color:#a0a5b5;cursor:pointer}
+.web-empty{display:block;color:#858a9a;padding:11px;font-size:11px}
+.web-export-actions{display:flex;justify-content:flex-end;gap:9px;margin:15px 0}
+.web-export-actions .primary{background:#7158e8;border-color:#8069f0;color:white}
+.web-warning{color:#e6bd76;background:#342b1d;border:1px solid #69532f;border-radius:6px;padding:9px}
+.web-report{border:1px solid #353948;border-radius:8px;padding:12px;margin-top:12px;max-height:210px;overflow:auto}
+.web-report-heading{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
+.web-ok{color:#7fd5a0}.web-failed{color:#f18b8b}
+.web-diagnostic{display:flex;gap:9px;padding:6px 0;border-top:1px solid #292d38;color:#c6c9d5;font-size:11px;line-height:1.5;overflow-wrap:anywhere}
+.web-diagnostic span{flex-shrink:0;color:#d9a66c;font-size:9px}
+.web-output-list{display:flex;flex-direction:column;gap:5px;margin-top:10px}
+.web-output-list code{color:#b9b0f0;font-size:10px}
+.web-export-footnote{display:block;color:#777d90;line-height:1.5;margin-top:12px}
+@media(max-width:620px){.web-project-summary{grid-template-columns:70px 1fr}.web-asset-form{grid-template-columns:1fr}.web-source-field,.web-asset-form>button{grid-column:auto}.web-export-actions{flex-direction:column}}

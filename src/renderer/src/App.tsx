@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import Editor, { type OnMount } from "@monaco-editor/react";
 import type * as Monaco from "monaco-editor";
-import { Activity, Braces, ChevronDown, Code2, FileCode2, FilePlus, FolderOpen, Pencil, Plus, Save, Search, Settings2, Smartphone, Terminal, Trash2, KeyRound, UserRound, LogIn, LogOut } from "lucide-react";
+import { Activity, Braces, ChevronDown, Code2, FileCode2, FilePlus, FolderOpen, Pencil, Plus, Save, Search, Settings2, Smartphone, Terminal, Trash2, KeyRound, UserRound, LogOut, Globe, Package, X, Link2 } from "lucide-react";
 import { registerZLanguage } from "./zLanguage";
 import { parseZSource } from "../../compiler/parser";
 import { analyzeZDocument } from "../../compiler/semantic";
@@ -15,6 +15,8 @@ declare global {
     openFile: () => Promise<{name:string;content:string}|null>;
     openProject: () => Promise<{entry:string;files:Array<{name:string;content:string}>;diagnostics:Array<{code:string;severity:"error"|"warning";message:string;start:{file:string;line:number;column:number;offset:number};end:{file:string;line:number;column:number;offset:number}}>;ok:boolean}|null>;
     saveProjectFile: (name:string,content:string) => Promise<{name:string}|null>;
+    webExportPreview: (assets:WebAssetBinding[]) => Promise<WebExportReport>;
+    webExportZip: (assets:WebAssetBinding[]) => Promise<{saved:boolean;canceled:boolean;ok:boolean;path?:string;entries?:number;diagnostics:string[]}>;
     createProjectFile: (name:string) => Promise<{name:string;content:string}>;
     renameProjectFile: (from:string,to:string) => Promise<{from:string;name:string}>;
     deleteProjectFile: (name:string) => Promise<{name:string}>;
@@ -52,12 +54,21 @@ const starter = `div...
 div...
 `;
 type FileTab = {name:string;path?:string;content:string};
+type WebAssetBinding={page:string;elementId:string;sourcePath:string;outputPath:string};
+type WebExportReport={ok:boolean;entry:string;diagnostics:string[];files:string[];assetCount:number};
 export default function App() {
   const [tab,setTab]=useState<FileTab>({name:"main.z",content:starter});
   const [dirty,setDirty]=useState(false);
   const [projectFiles,setProjectFiles]=useState<Record<string,string>>({});
   const [projectDiagnostics,setProjectDiagnostics]=useState<Array<{code:string;severity:"error"|"warning";message:string;start:{file:string;line:number;column:number;offset:number};end:{file:string;line:number;column:number;offset:number}}>>([]);
   const [projectOpen,setProjectOpen]=useState(false);
+  const [webExportOpen,setWebExportOpen]=useState(false);
+  const [webExportBusy,setWebExportBusy]=useState(false);
+  const [webExportReport,setWebExportReport]=useState<WebExportReport|null>(null);
+  const [webAssetBindings,setWebAssetBindings]=useState<WebAssetBinding[]>([]);
+  const [assetPage,setAssetPage]=useState("index");
+  const [assetElement,setAssetElement]=useState("");
+  const [assetSource,setAssetSource]=useState("");
   const [secretsOpen,setSecretsOpen]=useState(false);
   const [authOpen,setAuthOpen]=useState(false);
   const [authMode,setAuthMode]=useState<"signIn"|"signUp">("signIn");
@@ -81,6 +92,17 @@ export default function App() {
   const editorRef = useRef<Monaco.editor.IStandaloneCodeEditor | null>(null);
   const monacoRef = useRef<typeof Monaco | null>(null);
   const lines=useMemo(()=>tab.content.split("\n").length,[tab.content]);
+  const projectElementIds=useMemo(()=>{
+    const found:Record<string,string[]>={};
+    for(const [page,source] of Object.entries(projectFiles)){
+      const parsed=parseZSource(source,page+".z"),ids:string[]=[];
+      const visit=(items:typeof parsed.ast.body)=>{for(const item of items)if(item.kind==="element"){const id=item.properties.find(p=>p.name==="id")?.value.trim().replace(/^["']|["']$/g,"");if(id&&/^[A-Za-z][A-Za-z0-9]*$/.test(id))ids.push(id);visit(item.children);}};
+      visit(parsed.ast.body);found[page]=[...new Set(ids)].sort();
+    }
+    return found;
+  },[projectFiles]);
+  const selectedAssetIds=projectElementIds[assetPage]??[];
+
   const compilation = useMemo(() => {
     const parsed = parseZSource(tab.content, tab.name);
     const semantic = analyzeZDocument(parsed.ast);
@@ -165,6 +187,38 @@ export default function App() {
     const content=projectFiles[name];if(content===undefined)return;
     setTab({name:name+".z",content});setDirty(false);setStatus("Opened "+name+".z");
   }
+
+  function openWebExport(){
+    if(!projectOpen)return setStatus("Open a project before using Web Export.");
+    if(dirty)return setStatus("Save the current page before generating a web export preview.");
+    setWebExportOpen(true);setWebExportReport(null);
+    setAssetPage(Object.keys(projectFiles).includes("index")?"index":Object.keys(projectFiles)[0]??"index");
+    setAssetElement("");setAssetSource("");
+  }
+  function addWebAssetBinding(){
+    if(!assetPage||!assetElement||!assetSource.trim())return setStatus("Choose a page and element, then enter a project-relative asset path.");
+    if(assetSource.trim().startsWith("/")||assetSource.trim().includes("\\\\")||assetSource.trim().split("/").some(x=>x===".."||x==="."))return setStatus("Asset source must be a safe project-relative path.");
+    const ext=assetSource.trim().match(/\\.[A-Za-z0-9]{1,8}$/)?.[0]??".bin";
+    const binding={page:assetPage,elementId:assetElement,sourcePath:assetSource.trim(),outputPath:"assets/"+assetPage+"-"+assetElement+ext};
+    if(webAssetBindings.some(x=>x.page===binding.page&&x.elementId===binding.elementId))return setStatus("This element already has an asset binding.");
+    if(webAssetBindings.some(x=>x.outputPath===binding.outputPath))return setStatus("That output path is already used.");
+    setWebAssetBindings(items=>[...items,binding]);setAssetSource("");setWebExportReport(null);
+  }
+  async function previewWebExport(){
+    if(dirty)return setStatus("Save current changes before previewing the web export.");
+    setWebExportBusy(true);
+    try{const report=await window.zStudio?.webExportPreview(webAssetBindings);if(!report)throw new Error("Web Export host did not return a preview.");setWebExportReport(report);setStatus(report.ok?"Web export validated · "+report.files.length+" output files":"Web export blocked · "+report.diagnostics.length+" diagnostic(s)");}
+    catch(error){setStatus("Web export preview failed: "+(error instanceof Error?error.message:"Unknown error"));}
+    finally{setWebExportBusy(false);}
+  }
+  async function downloadWebExport(){
+    if(dirty)return setStatus("Save current changes before exporting the ZIP.");
+    setWebExportBusy(true);
+    try{const result=await window.zStudio?.webExportZip(webAssetBindings);if(!result)throw new Error("Web Export host did not return a result.");setWebExportReport(current=>current?{...current,ok:result.ok,diagnostics:result.diagnostics}:current);if(result.saved)setStatus("Web ZIP saved · "+result.entries+" entries");else if(result.canceled)setStatus("Web ZIP save canceled.");else setStatus("ZIP export blocked by compiler diagnostics.");}
+    catch(error){setStatus("Web ZIP export failed: "+(error instanceof Error?error.message:"Unknown error"));}
+    finally{setWebExportBusy(false);}
+  }
+
   async function openAuth(){
     if(!projectOpen)return setStatus("Open a project before connecting Supabase Auth.");
     setAuthOpen(true);setAuthMessage("");
@@ -268,7 +322,7 @@ export default function App() {
   }
   return <div className="app-shell">
     <header className="topbar"><div className="brand"><div className="brand-mark">Z</div><div><b>Z Studio</b><small>LANGUAGE WORKSPACE</small></div></div>
-      <div className="top-actions"><button onClick={newFile}><Plus size={15}/> New</button><button onClick={openFile}><FolderOpen size={15}/> Open</button><button onClick={openProject}><FolderOpen size={15}/> Open Project</button><button className="primary" onClick={saveFile}><Save size={15}/> Save</button><button onClick={openSecrets} disabled={!projectOpen}><KeyRound size={15}/> Secrets</button><button onClick={openAuth} disabled={!projectOpen}><UserRound size={15}/> Supabase Auth</button><span className="version">PREVIEW 0.1.0</span></div>
+      <div className="top-actions"><button onClick={newFile}><Plus size={15}/> New</button><button onClick={openFile}><FolderOpen size={15}/> Open</button><button onClick={openProject}><FolderOpen size={15}/> Open Project</button><button onClick={openWebExport} disabled={!projectOpen}><Globe size={15}/> Web Export</button><button className="primary" onClick={saveFile}><Save size={15}/> Save</button><button onClick={openSecrets} disabled={!projectOpen}><KeyRound size={15}/> Secrets</button><button onClick={openAuth} disabled={!projectOpen}><UserRound size={15}/> Supabase Auth</button><span className="version">PREVIEW 0.1.0</span></div>
     </header>
     <div className="menubar"><span>File</span><span>Edit</span><span>Selection</span><span>View</span><span>Run</span><span>Help</span><div className="spacer"/><span className="workspace-label">Z LANGUAGE PROJECT <ChevronDown size={13}/></span></div>
     <main className="workbench">
@@ -285,6 +339,27 @@ export default function App() {
       <aside className="preview"><div className="preview-head"><span><Smartphone size={14}/> LIVE PREVIEW</span><span className="preview-tag">9:16</span></div><div className="phone-frame"><div className="phone-screen">{compilation.ok ? <ZPreview document={compilation.ast} onActivity={(elementId,trigger)=>{if(behaviorRuntime)void behaviorRuntime.dispatch(elementId,trigger);}} /> : <div className="preview-placeholder"><div className="preview-icon"><Code2 size={25}/></div><b>Preview paused</b><p>Fix the Z syntax diagnostics to refresh the preview.</p></div>}</div></div><div className="preview-foot">MOBILE CANVAS · 9:16</div></aside>
     </main>
     <footer className="statusbar"><span><Braces size={13}/> Z</span><span>{lines} lines</span><span>{tab.content.length} characters</span><div className="spacer"/><span>{status}</span><span>Windows · Desktop</span></footer>
+
+    {webExportOpen&&<div className="secrets-overlay"><section className="secrets-dialog web-export-dialog" role="dialog" aria-modal="true" aria-labelledby="web-export-title">
+      <header><Globe size={17}/><b id="web-export-title">WEB EXPORT</b><button type="button" onClick={()=>setWebExportOpen(false)} aria-label="Close Web Export"><X size={16}/></button></header>
+      <p className="web-export-intro">Compile the currently open project, bind local assets to Z elements, inspect diagnostics, then create a ZIP for browser hosting.</p>
+      <div className="web-project-summary"><span>PROJECT</span><b>{projectOpen?"Loaded · "+Object.keys(projectFiles).length+" page(s)":"No project"}</b><span>ENTRY</span><b>index.z</b></div>
+      <div className="web-asset-section"><div className="web-section-title"><Link2 size={14}/> ASSET BINDINGS</div>
+        <div className="web-asset-form"><label>Page<select value={assetPage} onChange={e=>{setAssetPage(e.target.value);setAssetElement("");setWebExportReport(null);}}>{Object.keys(projectFiles).sort().map(page=><option key={page} value={page}>{page}.z</option>)}</select></label>
+          <label>Element ID<select value={assetElement} onChange={e=>setAssetElement(e.target.value)}><option value="">Select element</option>{selectedAssetIds.map(id=><option key={id} value={id}>#{id}</option>)}</select></label>
+          <label className="web-source-field">Project-relative asset path<input value={assetSource} onChange={e=>setAssetSource(e.target.value)} placeholder="assets/logo.png" spellCheck={false}/></label>
+          <button type="button" onClick={addWebAssetBinding} disabled={!assetElement||!assetSource.trim()}><Plus size={14}/> Add binding</button>
+        </div>
+        <div className="web-binding-list">{webAssetBindings.length?webAssetBindings.map((binding,index)=><div className="web-binding-row" key={binding.page+"#"+binding.elementId}><div><b>{binding.page}.z · #{binding.elementId}</b><small>{binding.sourcePath} → {binding.outputPath}</small></div><button type="button" onClick={()=>{setWebAssetBindings(items=>items.filter((_,i)=>i!==index));setWebExportReport(null);}} aria-label="Remove asset binding"><Trash2 size={14}/></button></div>):<small className="web-empty">No assets bound. Add a local file path relative to the selected project folder.</small>}</div>
+      </div>
+      <div className="web-export-actions"><button type="button" onClick={previewWebExport} disabled={webExportBusy||dirty}><Search size={14}/>{webExportBusy?"Working…":"Validate & Preview"}</button><button type="button" className="primary" onClick={downloadWebExport} disabled={webExportBusy||dirty||!webExportReport?.ok}><Package size={14}/> Export ZIP</button></div>
+      {dirty&&<p className="web-warning">Save the active editor file before compiling the export.</p>}
+      {webExportReport&&<div className="web-report"><div className="web-report-heading"><b>EXPORT DIAGNOSTICS</b><span className={webExportReport.ok?"web-ok":"web-failed"}>{webExportReport.ok?"READY":"BLOCKED"}</span></div>
+        {webExportReport.diagnostics.length?webExportReport.diagnostics.map((message,index)=><div className="web-diagnostic" key={index}><span>{message.startsWith("ZWEB")?"EXPORT": "COMPILER"}</span>{message}</div>):<p className="web-empty">No blocking diagnostics. Project compilation and export checks passed.</p>}
+        <div className="web-output-list"><b>OUTPUT FILES · {webExportReport.files.length}</b>{webExportReport.files.map(file=><code key={file}>{file}</code>)}</div>
+      </div>}
+      <small className="web-export-footnote">Assets must be regular files inside the project folder. Symlinks, traversal paths and oversized files are rejected. Capability-dependent behavior is blocked until a trusted browser host bridge exists.</small>
+    </section></div>}
     {authOpen&&<div className="secrets-overlay"><section className="secrets-dialog auth-dialog" role="dialog" aria-modal="true" aria-labelledby="auth-title"><header><UserRound size={17}/><b id="auth-title">SUPABASE AUTH</b><button type="button" onClick={()=>{setAuthOpen(false);setAuthPassword("");}}>×</button></header>
       {authState.authenticated&&authState.user?<><div className="auth-account"><b>Signed in</b><span>{authState.user.email||authState.user.id}</span><small>Session refresh is managed by Z Studio and stored encrypted in secrets.z.</small></div><button className="auth-signout" type="button" onClick={signOutSupabase} disabled={authBusy}><LogOut size={14}/> Sign out from this device</button></>:<>
       <div className="auth-tabs"><button type="button" className={authMode==="signIn"?"active":""} onClick={()=>{setAuthMode("signIn");setAuthMessage("");}}>Sign in</button><button type="button" className={authMode==="signUp"?"active":""} onClick={()=>{setAuthMode("signUp");setAuthMessage("");}}>Create account</button></div>

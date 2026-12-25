@@ -2,7 +2,7 @@ import { app, BrowserWindow, clipboard, dialog, ipcMain, safeStorage, session, s
 import { randomBytes } from "node:crypto";
 import { lstat, open, realpath, rename, rm, writeFile } from "node:fs/promises";
 import { basename, dirname, extname, join, relative, resolve, sep, isAbsolute } from "node:path";
-import { loadZProject } from "../compiler/node";
+import { createZWebZip, exportZProjectWebFromDirectory, loadZProject, type ZWebAssetBinding } from "../compiler/node";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { executeSupabaseQuery } from "./supabase-rest";
 import { createSupabasePkcePair, createSupabaseOAuthUrl, executeSupabaseAuth, type SupabaseAuthSession, type SupabaseAuthUser } from "./supabase-auth";
@@ -10,7 +10,7 @@ import { createSupabasePkcePair, createSupabaseOAuthUrl, executeSupabaseAuth, ty
 const here = dirname(fileURLToPath(import.meta.url));
 const MAX_SOURCE_BYTES = 2 * 1024 * 1024;
 const openDocuments = new Map<number, string>();
-const projectDocuments = new Map<number, { root: string; files: Map<string, string> }>();
+const projectDocuments = new Map<number, { root: string; entry: string; files: Map<string, string> }>();
 const supabaseRefreshLocks = new Map<string, Promise<{ session: SupabaseAuthSession | null; user: SupabaseAuthUser | null }>>();
 let win: BrowserWindow | null = null;
 
@@ -248,9 +248,47 @@ ipcMain.handle("z:open-project", async event => {
   const project = await loadZProject(picked.filePaths[0], "index");
   const filePaths = new Map<string, string>();
   const files = [...project.files.values()].map(file => { filePaths.set(file.name, file.absolutePath); return { name: file.name, content: file.source }; });
-  projectDocuments.set(event.sender.id, { root: project.root, files: filePaths });
+  projectDocuments.set(event.sender.id, { root: project.root, entry: project.entry, files: filePaths });
   openDocuments.delete(event.sender.id);
   return { entry: project.entry, files, diagnostics: project.diagnostics, ok: project.ok };
+});
+
+
+function parseWebAssetBindings(value: unknown): ZWebAssetBinding[] {
+  if (!Array.isArray(value) || value.length > 200) throw new Error("Asset bindings must be an array with at most 200 entries.");
+  return value.map((item, index) => {
+    if (!item || typeof item !== "object" || Array.isArray(item)) throw new Error("Invalid asset binding at index " + index + ".");
+    const x = item as Record<string, unknown>;
+    for (const key of ["page", "elementId", "sourcePath", "outputPath"]) {
+      if (typeof x[key] !== "string" || !(x[key] as string).trim() || (x[key] as string).length > 512) throw new Error("Invalid " + key + " in asset binding " + index + ".");
+    }
+    return { page: x.page as string, elementId: x.elementId as string, sourcePath: x.sourcePath as string, outputPath: x.outputPath as string };
+  });
+}
+async function createWebExportForSender(event: Electron.IpcMainInvokeEvent, payload: unknown) {
+  trustedFrame(event);
+  const project = projectDocuments.get(event.sender.id);
+  if (!project) throw new Error("Open a Z project before exporting for web.");
+  const raw = payload && typeof payload === "object" && "assets" in payload ? (payload as {assets: unknown}).assets : [];
+  const assets = parseWebAssetBindings(raw);
+  return { project, assets, result: await exportZProjectWebFromDirectory(project.root, { assets }, project.entry) };
+}
+ipcMain.handle("z:web-export-preview", async (event, payload: unknown) => {
+  const { project, assets, result } = await createWebExportForSender(event, payload);
+  return { ok: result.ok, entry: result.entry, diagnostics: result.diagnostics, files: [...result.files.keys()].sort(), assetCount: assets.length };
+});
+ipcMain.handle("z:web-export-zip", async (event, payload: unknown) => {
+  const { result } = await createWebExportForSender(event, payload);
+  if (!result.ok) return { saved: false, canceled: false, ok: false, diagnostics: result.diagnostics };
+  const archive = createZWebZip(result);
+  const picked = await dialog.showSaveDialog(senderWindow(event), {
+    defaultPath: archive.fileName,
+    filters: [{ name: "ZIP archive", extensions: ["zip"] }]
+  });
+  if (picked.canceled || !picked.filePath) return { saved: false, canceled: true, ok: true, diagnostics: result.diagnostics };
+  const target = extname(picked.filePath).toLowerCase() === ".zip" ? picked.filePath : picked.filePath + ".zip";
+  await writeFile(target, Buffer.from(archive.bytes), { flag: "wx", mode: 0o600 });
+  return { saved: true, canceled: false, ok: true, path: target, entries: archive.entries, diagnostics: result.diagnostics };
 });
 
 ipcMain.handle("z:save-project-file", async (event, payload: unknown) => {
