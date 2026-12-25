@@ -136,3 +136,14 @@ The repository has advanced beyond the original scaffold audit:
 - CI then reached Windows packaging; the next failure was electron-builder attempting implicit GitHub release publishing without `GH_TOKEN`. The package script now explicitly disables publishing and gives installer/portable artifacts separate names. A later CI run must verify this correction.
 
 Still not implemented: full formal grammar, semantic/type analysis, executable runtime, safe live preview, project-root file resolver, complete secret/artifact scanner, network/integration engine, capability broker, web export, Android/Kotlin backend, Android packaging and independent security review. Do not describe the language toolchain or product as complete.
+
+
+## 11. Verified Windows build checkpoint (2026-12-25)
+
+- Commit: `2c6b537b8548589b881f9fac0bedfcafb8e92bec`
+- GitHub Actions run: `51786822889`
+- Result: **success**
+- Passed: dependency installation, TypeScript type-check, Z lexer/parser tests, Electron Vite production build, Windows NSIS installer, portable package and artifact upload.
+- Artifact: `Z-Studio-Windows` (about 168 MB; SHA-256 `7d2c953f57230b426b8f52c3d15d8664c9c0bdf5258285bec2c095919184bffe`).
+
+This is a verified build checkpoint for that exact commit, not a claim that all later commits or the full Z language product are complete. Follow-up changes after this commit require their own CI verification. The verified build artifact is a development checkpoint, not a production security certification.
