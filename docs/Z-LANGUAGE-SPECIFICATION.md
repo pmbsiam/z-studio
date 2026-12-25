@@ -120,7 +120,29 @@ div...
 div...
 ```
 
-**Author decision (2026-12-25):** The first occurrence of an element name followed by a given dot count opens that element; the matching subsequent occurrence of the same element name with the same dot count closes it. For example, the first `button..` opens and the next matching `button..` closes. The parser must track nesting and reject mismatched names or dot counts rather than silently repairing them.
+**Author decisions (2026-12-25):** Both indented and non-indented source layouts are valid. Indentation and spaces at the start of a line are optional and affect readability only; they do not determine structure. The number of periods is authoritative for nesting. The first occurrence of an element name followed by a given dot count opens that element; the matching subsequent occurrence of the same element name with the same dot count closes it. For example, the first `button..` opens and the next matching `button..` closes. The parser must track nesting and reject mismatched names or dot counts rather than silently repairing them.
+
+Both forms below therefore have the same structure:
+
+```z
+// Indentation omitted
+ div...
+ button..
+ text: Login.
+ button..
+ div...
+```
+
+```z
+// Indentation used for readability
+ div...
+   button..
+     text: Login.
+   button..
+ div...
+```
+
+(The leading spaces shown in the second example are optional.)
 
 ### 6.3 File references
 
@@ -272,7 +294,7 @@ These are specification gaps, not permission to invent syntax. The author may de
 | ZSPEC-01 | **Resolved:** use `element:#id` as the canonical element-ID reference; `@id` is not an alias. | Decision recorded 2026-12-25. |
 | ZSPEC-02 | Are identifiers case-sensitive? Which characters are allowed? | Required for symbol resolution. |
 | ZSPEC-03 | **Resolved:** the first matching `tag..` occurrence opens; the next same-name, same-dot-count occurrence closes it, subject to valid nesting. | Decision recorded 2026-12-25. |
-| ZSPEC-04 | Are indentation and blank lines significant, or are dots alone authoritative? | Required for nested blocks and diagnostics. |
+| ZSPEC-04 | **Resolved:** indentation is optional and readability-only; dot count alone determines nesting. | Decision recorded 2026-12-25. |
 | ZSPEC-05 | What is the exact syntax for grid start/span, fixed/movable and scroll behavior? | Layout implementation cannot infer it. |
 | ZSPEC-06 | How are the 9×16, 9×20 and 16×9 grids selected and adapted? | Required for responsive layout. |
 | ZSPEC-07 | What is the approved secure credential-reference syntax for API integrations? | Plaintext secrets cannot be embedded in apps. |
