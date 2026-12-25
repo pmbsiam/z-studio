@@ -1,5 +1,8 @@
 package com.pmbsiam.zstudio
 
+import org.json.JSONObject
+import org.json.JSONArray
+import org.json.JSONTokener
 data class ZMobileDiagnostic(val code:String,val severity:String,val message:String,val file:String,val line:Int,val column:Int=1)
 data class ZMobileProperty(val name:String,val value:String,val line:Int)
 data class ZMobileElement(val name:String,val dotDepth:Int,val line:Int,val properties:List<ZMobileProperty>,val children:List<ZMobileElement>) {
@@ -25,6 +28,16 @@ object ZMobileCompiler {
     private val id=Regex("^[A-Za-z][A-Za-z0-9]*$")
     private val dimension=Regex("^\\d+(?:\\.\\d+)?(?:px|cm|in|%)?$")
     private val positions=setOf("left","right","top","bottom","center","top left","top right","bottom left","bottom right")
+    private fun parseJson(raw:String):Any? = runCatching {
+        val tokener=JSONTokener(raw)
+        val parsed=tokener.nextValue()
+        if(tokener.nextClean()!=0.toChar()) null else parsed
+    }.getOrNull()
+    private fun validJsonString(raw:String)=parseJson(raw) is String
+    private fun validJsonContainer(raw:String):Boolean {
+        val parsed=parseJson(raw)
+        return parsed is JSONObject || parsed is JSONArray
+    }
     private data class Node(val name:String,val dots:Int,val line:Int,val props:MutableList<ZMobileProperty> = mutableListOf(),val children:MutableList<Node> = mutableListOf()) {
         fun freeze():ZMobileElement=ZMobileElement(name,dots,line,props.toList(),children.map { it.freeze() })
     }
@@ -125,7 +138,7 @@ object ZMobileCompiler {
             var m=Regex("^#([A-Za-z][A-Za-z0-9]*) set state ([A-Za-z][A-Za-z0-9]*) (.+)$").matchEntire(value)
             if(m!=null) {
                 actionName=m.groupValues[1]; val raw=m.groupValues[3].trim()
-                val valid=raw=="true"||raw=="false"||raw=="null"||Regex("-?(?:0|[1-9]\\d*)(?:\\.\\d+)?").matches(raw)||(raw.length>=2&&raw.startsWith("\"")&&raw.endsWith("\""))
+                val valid=raw=="true"||raw=="false"||raw=="null"||Regex("-?(?:0|[1-9]\\d*)(?:\\.\\d+)?").matches(raw)||validJsonString(raw)
                 if(valid) step=ZMobileActionStep("set state",key=m.groupValues[2],value=raw)
                 else issue(out,file,p.line,"Z5006","set state accepts string, finite number, true, false or null.")
             } else {
@@ -138,8 +151,12 @@ object ZMobileCompiler {
                         if(ms<=30000L) step=ZMobileActionStep("wait",milliseconds=ms) else issue(out,file,p.line,"Z5016","Action wait cannot exceed 30000 milliseconds.")
                     } else {
                         m=Regex("^#([A-Za-z][A-Za-z0-9]*) call capability ([A-Za-z][A-Za-z0-9]*) input (\\{.*\\}|\\[.*\\])$").matchEntire(value)
-                        if(m!=null) { actionName=m.groupValues[1]; step=ZMobileActionStep("capability",capability=m.groupValues[2],inputJson=m.groupValues[3]) }
-                        else issue(out,file,p.line,"Z5006","Invalid action. Supported: set state, navigate, wait, call capability.")
+                        if(m!=null) {
+                            val json=m.groupValues[3]
+                            val validJson=validJsonContainer(json)
+                            if(validJson) { actionName=m.groupValues[1]; step=ZMobileActionStep("capability",capability=m.groupValues[2],inputJson=json) }
+                            else issue(out,file,p.line,"Z5006","Capability input must be valid JSON.")
+                        } else issue(out,file,p.line,"Z5006","Invalid action. Supported: set state, navigate, wait, call capability.")
                     }
                 }
             }

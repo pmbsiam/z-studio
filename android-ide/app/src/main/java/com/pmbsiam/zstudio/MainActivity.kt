@@ -169,7 +169,14 @@ private fun highlightZ(source: String): AnnotatedString {
 private fun completionsFor(text: String, cursor: Int): List<String> {
     val before = text.substring(0, cursor.coerceIn(0, text.length))
     val current = before.substringAfterLast('\n')
-    return ZMobileCompiler.suggestions(current.trimStart())
+    val candidates = listOf(
+        "background: ", "color: ", "width: ", "height: ", "position: ", "time: ",
+        "act as: ", "act changer: ", "work: ", "task: ", "action: ", "activity: ",
+        "receiving data: ", "sending data: ", "element:#", "file:#"
+    )
+    val prefix = current.trimStart()
+    if (prefix.isEmpty()) return emptyList()
+    return candidates.filter { it.startsWith(prefix, ignoreCase = true) }.take(5)
 }
 
 @Composable
@@ -194,6 +201,8 @@ private fun ZStudioApp() {
     var runtimeEvents by remember { mutableStateOf<List<ZRuntimeEvent>>(emptyList()) }
     var runtimeState by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var runtimeMessage by remember { mutableStateOf("No debug session yet.") }
+    var pendingBuildFiles by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    var pendingBuildTarget by remember { mutableStateOf("web") }
     var showProjectMenu by remember { mutableStateOf(false) }
     var showProjectDialog by remember { mutableStateOf(false) }
     var projectDialogMode by remember { mutableStateOf("manage") }
@@ -381,6 +390,40 @@ private fun ZStudioApp() {
             status = "Exported " + selectedFile
         }.onFailure { Toast.makeText(context, it.message ?: "Export failed", Toast.LENGTH_LONG).show() }
     }
+    val exportBuild = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
+        if (uri != null) runCatching {
+            val entry = if (pendingBuildFiles.containsKey("index.z")) "index.z" else pendingBuildFiles.keys.firstOrNull { it.endsWith(".z", true) } ?: "index.z"
+            val compiled = ZMobileCompiler.compileProject(pendingBuildFiles, entry)
+            require(compiled.ok) { compiled.diagnostics.take(5).joinToString("; ") { it.file + ":" + it.line + " " + it.message } }
+            val bundle = ZBuildExporter.export(compiled, pendingBuildTarget)
+            context.contentResolver.openOutputStream(uri)?.use { raw ->
+                ZipOutputStream(raw).use { zip ->
+                    bundle.toSortedMap().forEach { (path, bytes) ->
+                        zip.putNextEntry(ZipEntry(path)); zip.write(bytes); zip.closeEntry()
+                    }
+                }
+            } ?: error("Unable to write build source bundle")
+            status = pendingBuildTarget.uppercase() + " source bundle exported"
+            Toast.makeText(context, status, Toast.LENGTH_LONG).show()
+        }.onFailure { Toast.makeText(context, it.message ?: "Build export failed", Toast.LENGTH_LONG).show() }
+    }
+    val importPlugin = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri != null) runCatching {
+            val input = context.contentResolver.openInputStream(uri) ?: error("Unable to open plugin archive")
+            val bytes = input.use { stream ->
+                val buffer = ByteArray(4096); val output = java.io.ByteArrayOutputStream(); var total = 0
+                while (true) {
+                    val count = stream.read(buffer); if (count < 0) break
+                    total += count; require(total <= 2 * 1024 * 1024) { "Plugin archive exceeds 2 MiB." }
+                    output.write(buffer, 0, count)
+                }
+                output.toByteArray()
+            }
+            val plugin = ZIntegrationStore.installPlugin(context, bytes)
+            status = "Installed plugin manifest " + plugin.name
+            Toast.makeText(context, status, Toast.LENGTH_LONG).show()
+        }.onFailure { Toast.makeText(context, it.message ?: "Plugin installation failed", Toast.LENGTH_LONG).show() }
+    }
     val exportProject = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
         if (uri != null) runCatching {
             context.contentResolver.openOutputStream(uri)?.use { raw ->
@@ -394,6 +437,22 @@ private fun ZStudioApp() {
             } ?: error("Unable to create project archive")
             status = "Exported project ZIP"
         }.onFailure { Toast.makeText(context, it.message ?: "Project export failed", Toast.LENGTH_LONG).show() }
+    }
+
+    fun exportBuildBundle(target: String) {
+        val snapshot = files.toMap().toMutableMap().apply { put(selectedFile, editorText) }
+        val entry = if (snapshot.containsKey("index.z")) "index.z" else selectedFile
+        val compiled = ZMobileCompiler.compileProject(snapshot, entry)
+        if (!compiled.ok) {
+            issues = compiled.diagnostics.map { ZIssue(it.line, it.file + ": " + it.message, it.severity) }
+            checkedFile = selectedFile
+            status = "Build blocked by compiler diagnostics"
+            screen = "Problems"
+            return
+        }
+        pendingBuildFiles = snapshot
+        pendingBuildTarget = target
+        exportBuild.launch("Z-Studio-" + target + "-Source.zip")
     }
 
     fun checkCurrentFile() {
@@ -539,7 +598,11 @@ private fun ZStudioApp() {
         val activePageName = selectedFile.substringAfterLast('/').substringBeforeLast('.')
         val activePage = liveProject.pages[activePageName]
         val mobileRuntime = remember(currentProject, activePageName, activePage?.behavior) {
-            activePage?.let { ZMobileRuntime(it.behavior) }
+            activePage?.let { page ->
+                ZMobileRuntime(page.behavior) { capability, input ->
+                    withContext(Dispatchers.IO) { ZIntegrationStore.executeCapability(context, capability, input) }
+                }
+            }
         }
 
         Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -594,7 +657,12 @@ private fun ZStudioApp() {
                                 trigger = "click",
                                 onNavigate = { target ->
                                     val targetFile = liveProject.pages[target]?.file
-                                    if (targetFile != null) { openFile(targetFile); true } else false
+                                    if (targetFile != null && files.containsKey(targetFile)) {
+                                        selectedFile = targetFile
+                                        editorValue = TextFieldValue(highlightZ(files[targetFile].orEmpty()))
+                                        screen = "Preview"
+                                        true
+                                    } else false
                                 },
                                 onStateChange = { next -> runtimeState = next }
                             )
@@ -605,6 +673,16 @@ private fun ZStudioApp() {
                     }
                 )
                 "Debugger" -> DebuggerScreen(liveProject, activePageName, runtimeMessage, runtimeState, runtimeEvents)
+                "Tools" -> ZToolsScreen(
+                    context = context,
+                    project = liveProject,
+                    onExportTarget = { exportBuildBundle(it) },
+                    onInstallToolchain = {
+                        runTermuxCommand("pkg update -y && pkg install -y git nodejs-lts python clang make cmake openjdk-17 gradle", true)
+                    },
+                    onOpenKali = { openTermux() },
+                    onImportPlugin = { importPlugin.launch(arrayOf("application/zip", "application/octet-stream")) }
+                )
                 "Terminal" -> TerminalScreen(
                     projectDir = projectDir,
                     onOpenTermux = { openTermux() },
@@ -633,7 +711,8 @@ private fun ZStudioApp() {
                 Triple("Preview", Icons.Default.Visibility, "Preview"),
                 Triple("Terminal", Icons.Default.Terminal, "Terminal"),
                 Triple("Problems", Icons.Default.BugReport, "Check"),
-                Triple("Debugger", Icons.Default.PlayArrow, "Debug")
+                Triple("Debugger", Icons.Default.PlayArrow, "Debug"),
+                Triple("Tools", Icons.Default.MoreVert, "Tools")
             )
             items.forEach { item ->
                 NavigationBarItem(

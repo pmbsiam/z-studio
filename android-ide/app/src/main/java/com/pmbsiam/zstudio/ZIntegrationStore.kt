@@ -1,0 +1,194 @@
+package com.pmbsiam.zstudio
+
+import android.content.Context
+import android.util.Base64
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.ByteArrayInputStream
+import java.net.HttpURLConnection
+import java.net.URL
+import java.security.KeyStore
+import java.util.zip.ZipInputStream
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+
+data class ZApiProfile(val name:String,val baseUrl:String,val hasToken:Boolean)
+data class ZPluginInfo(val name:String,val version:String,val capabilities:List<String>)
+
+/** AES-GCM secret vault backed by Android Keystore; API tokens are never stored in plaintext preferences. */
+object ZIntegrationStore {
+    private const val PREFS="zstudio_integrations"
+    private const val KEY_ALIAS="com.pmbsiam.zstudio.api.vault.v1"
+    private fun prefs(context:Context)=context.getSharedPreferences(PREFS,Context.MODE_PRIVATE)
+
+    private fun key():SecretKey {
+        val store=KeyStore.getInstance("AndroidKeyStore").apply{load(null)}
+        val existing=store.getKey(KEY_ALIAS,null) as? SecretKey
+        if(existing!=null)return existing
+        val generator=KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES,"AndroidKeyStore")
+        generator.init(KeyGenParameterSpec.Builder(KEY_ALIAS,KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+            .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+            .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+            .setRandomizedEncryptionRequired(true)
+            .build())
+        return generator.generateKey()
+    }
+    private fun encrypt(value:String):String {
+        val cipher=Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE,key())
+        val encrypted=cipher.doFinal(value.toByteArray(Charsets.UTF_8))
+        val packed=cipher.iv+encrypted
+        return Base64.encodeToString(packed,Base64.NO_WRAP)
+    }
+    private fun decrypt(value:String):String {
+        val packed=Base64.decode(value,Base64.NO_WRAP)
+        require(packed.size>12){"Encrypted token is malformed."}
+        val iv=packed.copyOfRange(0,12)
+        val body=packed.copyOfRange(12,packed.size)
+        val cipher=Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.DECRYPT_MODE,key(),GCMParameterSpec(128,iv))
+        return String(cipher.doFinal(body),Charsets.UTF_8)
+    }
+    private fun apiArray(context:Context):JSONArray=runCatching { JSONArray(prefs(context).getString("apis","[]")) }.getOrDefault(JSONArray())
+    fun apiProfiles(context:Context):List<ZApiProfile> {
+        val arr=apiArray(context)
+        return (0 until arr.length()).mapNotNull { i ->
+            val item=arr.optJSONObject(i)?:return@mapNotNull null
+            val name=item.optString("name"); val url=item.optString("url")
+            if(name.isBlank()||url.isBlank())null else ZApiProfile(name,url,prefs(context).contains("token:"+name))
+        }
+    }
+    fun saveApi(context:Context,nameValue:String,urlValue:String,token:String) {
+        val name=nameValue.trim()
+        require(name.matches(Regex("[A-Za-z][A-Za-z0-9_-]{0,31}"))){"Use an API name beginning with a letter (up to 32 characters)."}
+        val parsed=URL(urlValue.trim())
+        require(parsed.protocol=="https"&&parsed.host.isNotBlank()&&parsed.userInfo==null){"Only HTTPS endpoints without embedded credentials are allowed."}
+        val arr=apiArray(context)
+        val next=JSONArray()
+        for(i in 0 until arr.length()) {
+            val item=arr.optJSONObject(i)?:continue
+            if(item.optString("name")!=name)next.put(item)
+        }
+        next.put(JSONObject().put("name",name).put("url",parsed.toString()))
+        prefs(context).edit().putString("apis",next.toString()).apply()
+        if(token.isNotEmpty())prefs(context).edit().putString("token:"+name,encrypt(token)).apply()
+    }
+    fun removeApi(context:Context,name:String) {
+        val arr=apiArray(context); val next=JSONArray()
+        for(i in 0 until arr.length()) {
+            val item=arr.optJSONObject(i)?:continue
+            if(item.optString("name")!=name)next.put(item)
+        }
+        prefs(context).edit().putString("apis",next.toString()).remove("token:"+name).apply()
+    }
+    private fun openHttps(context:Context,profileName:String,path:String,maxBytes:Int):String {
+        val profile=apiProfiles(context).firstOrNull { it.name==profileName } ?: error("API profile not found.")
+        val base=URL(profile.baseUrl)
+        require(path.length<=1024 && path.matches(Regex("[A-Za-z0-9_./?=&%-]*")) &&
+            !path.contains("..") && !path.startsWith("//") && !path.startsWith("http",true)) {
+            "Unsafe API relative path."
+        }
+        val target=URL(base,path.removePrefix("/"))
+        require(target.protocol=="https" && target.host.equals(base.host,true) && target.port==base.port && target.userInfo==null) {
+            "API request must remain on the saved HTTPS origin."
+        }
+        val connection=target.openConnection() as HttpURLConnection
+        try {
+            connection.requestMethod="GET"
+            connection.connectTimeout=8000
+            connection.readTimeout=8000
+            connection.instanceFollowRedirects=false
+            connection.setRequestProperty("Accept","application/json")
+            val token=prefs(context).getString("token:"+profileName,null)?.let { decrypt(it) }
+            if(!token.isNullOrEmpty())connection.setRequestProperty("Authorization","Bearer "+token)
+            val code=connection.responseCode
+            val stream=if(code in 200..299) connection.inputStream else connection.errorStream
+            val body=stream?.use { input ->
+                val output=java.io.ByteArrayOutputStream()
+                val buffer=ByteArray(4096); var total=0
+                while(true) {
+                    val count=input.read(buffer); if(count<0)break
+                    total+=count; require(total<=maxBytes) { "API response exceeds the configured size limit." }
+                    output.write(buffer,0,count)
+                }
+                output.toString("UTF-8")
+            }.orEmpty()
+            return JSONObject().put("status",code).put("body",body).toString()
+        } finally { connection.disconnect() }
+    }
+    fun testApi(context:Context,name:String):String {
+        val result=JSONObject(openHttps(context,name,"",16*1024))
+        val code=result.optInt("status")
+        return "HTTP "+code+(if(code in 200..299) " — connection successful." else " — endpoint responded with an error.")
+    }
+    fun executeCapability(context:Context,capability:String,inputJson:String):String {
+        require(plugins(context).any { capability in it.capabilities }) { "No installed plugin has registered capability '"+capability+"'." }
+        require(capability=="apiGet") { "Capability provider is not available for '"+capability+"'." }
+        val input=JSONObject(inputJson)
+        val profile=input.optString("profile")
+        require(profile.matches(Regex("[A-Za-z][A-Za-z0-9_-]{0,31}"))) { "Invalid API profile name." }
+        val path=input.optString("path","")
+        return openHttps(context,profile,path,128*1024)
+    }
+
+    private fun pluginArray(context:Context):JSONArray=runCatching { JSONArray(prefs(context).getString("plugins","[]")) }.getOrDefault(JSONArray())
+    fun plugins(context:Context):List<ZPluginInfo> {
+        val arr=pluginArray(context)
+        return (0 until arr.length()).mapNotNull { i ->
+            val item=arr.optJSONObject(i)?:return@mapNotNull null
+            val caps=item.optJSONArray("capabilities")?:JSONArray()
+            ZPluginInfo(item.optString("name"),item.optString("version"),(0 until caps.length()).map { caps.optString(it) })
+        }
+    }
+    /** Installs only a bounded JSON manifest. Arbitrary plugin code is never extracted or executed. */
+    fun installPlugin(context:Context,archive:ByteArray):ZPluginInfo {
+        require(archive.size<=2*1024*1024){"Plugin archive exceeds 2 MiB."}
+        var manifest:String?=null
+        ZipInputStream(ByteArrayInputStream(archive)).use { zip ->
+            while(true) {
+                val entry=zip.nextEntry?:break
+                require(!entry.name.startsWith("/")&&!entry.name.contains("..")&&!entry.isDirectory){"Unsafe plugin archive entry."}
+                if(entry.name=="plugin.json") {
+                    val out=java.io.ByteArrayOutputStream()
+                    val buffer=ByteArray(4096); var total=0
+                    while(true) {
+                        val count=zip.read(buffer); if(count<0)break
+                        total+=count; require(total<=64*1024){"Plugin manifest is too large."}
+                        out.write(buffer,0,count)
+                    }
+                    manifest=String(out.toByteArray(),Charsets.UTF_8)
+                }
+                zip.closeEntry()
+            }
+        }
+        val json=JSONObject(manifest?:throw IllegalArgumentException("Plugin ZIP must contain a root plugin.json manifest."))
+        val name=json.optString("name")
+        val version=json.optString("version")
+        require(name.matches(Regex("[A-Za-z][A-Za-z0-9_-]{0,31}"))){"Invalid plugin name."}
+        require(version.matches(Regex("[0-9]+\\.[0-9]+(?:\\.[0-9]+)?"))){"Invalid plugin version."}
+        val source=json.optJSONArray("capabilities")?:JSONArray()
+        val caps=(0 until source.length()).map { source.getString(it) }
+        require(caps.size<=32&&caps.all { it.matches(Regex("[A-Za-z][A-Za-z0-9_-]{0,31}")) }){"Invalid plugin capability list."}
+        val stored=JSONObject().put("name",name).put("version",version).put("capabilities",JSONArray(caps))
+        val old=pluginArray(context); val next=JSONArray()
+        for(i in 0 until old.length()) {
+            val item=old.optJSONObject(i)?:continue
+            if(item.optString("name")!=name)next.put(item)
+        }
+        next.put(stored)
+        prefs(context).edit().putString("plugins",next.toString()).apply()
+        return ZPluginInfo(name,version,caps)
+    }
+    fun removePlugin(context:Context,name:String) {
+        val old=pluginArray(context); val next=JSONArray()
+        for(i in 0 until old.length()) {
+            val item=old.optJSONObject(i)?:continue
+            if(item.optString("name")!=name)next.put(item)
+        }
+        prefs(context).edit().putString("plugins",next.toString()).apply()
+    }
+}

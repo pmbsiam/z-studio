@@ -7,7 +7,11 @@ data class ZRuntimeEvent(val task:String,val step:Int,val message:String,val sta
 data class ZRuntimeResult(val success:Boolean,val message:String,val state:Map<String,String>,val events:List<ZRuntimeEvent>,val navigatedPage:String?=null)
 
 /** Executes bounded, typed Z behavior. Privileged capabilities fail closed until a trusted provider is installed. */
-class ZMobileRuntime(private val program:ZMobileBehaviorProgram,private val maxWaitMs:Long=30000L) {
+class ZMobileRuntime(
+    private val program:ZMobileBehaviorProgram,
+    private val maxWaitMs:Long=30000L,
+    private val capabilityProvider:(suspend (String,String)->String)?=null
+) {
     private val state=linkedMapOf<String,String>()
     suspend fun dispatch(elementId:String,trigger:String,onNavigate:suspend (String)->Boolean={false},onStateChange:(Map<String,String>)->Unit={}):ZRuntimeResult {
         val event=program.activities.firstOrNull { it.elementId==elementId&&it.trigger==trigger }
@@ -35,8 +39,12 @@ class ZMobileRuntime(private val program:ZMobileBehaviorProgram,private val maxW
                         log.add(ZRuntimeEvent(task.name,index+1,"Opened page "+step.page,"success"))
                     }
                     "capability" -> {
-                        log.add(ZRuntimeEvent(task.name,index+1,"Capability '"+step.capability+"' has no trusted provider.","error"))
-                        return ZRuntimeResult(false,"No capability ran. Connect a trusted provider first.",state.toMap(),log)
+                        val provider=capabilityProvider
+                            ?: return ZRuntimeResult(false,"No trusted provider is registered for "+step.capability+".",state.toMap(),log)
+                        val result=provider(step.capability,step.inputJson)
+                        state["capability_"+step.capability]=result.take(4096)
+                        onStateChange(state.toMap())
+                        log.add(ZRuntimeEvent(task.name,index+1,"Capability '"+step.capability+"' completed.","success"))
                     }
                     else -> return ZRuntimeResult(false,"Unsupported behavior step.",state.toMap(),log)
                 }

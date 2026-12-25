@@ -31,6 +31,8 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
+      - name: Run native Z compiler and runtime tests
+        run: gradle --no-daemon --stacktrace -p android-ide :app:testDebugUnitTest
       - name: Build the native Z Studio IDE APK
         run: gradle --no-daemon --stacktrace -p android-ide :app:assembleDebug
       - name: Verify APK
