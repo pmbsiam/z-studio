@@ -147,6 +147,7 @@ export default function App() {
   }
   async function renameProjectFile(){
     if(!projectOpen)return;
+    if(dirty)return setStatus("Save the current page before renaming it.");
     const current=tab.name.replace(/\\.z$/i,"");
     if(current.toLowerCase()==="index")return setStatus("The index.z entry page cannot be renamed here.");
     const next=window.prompt("Rename page (letters and numbers; no .z):",current);
