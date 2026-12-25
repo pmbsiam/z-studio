@@ -91,6 +91,7 @@ ipcMain.handle("z:new", event => {
 });
 ipcMain.handle("z:open", async event => {
   trustedFrame(event);
+  projectDocuments.delete(event.sender.id);
   const picked = await dialog.showOpenDialog(senderWindow(event), {
     properties: ["openFile"], filters: [{ name: "Z source", extensions: ["z"] }]
   });
