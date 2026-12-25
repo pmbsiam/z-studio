@@ -120,7 +120,7 @@ div...
 div...
 ```
 
-A formal rule is still needed for how the parser distinguishes an opening element from a closing element, especially for repeated same-name elements and malformed nesting. The implementation must report mismatches rather than silently repair them.
+**Author decision (2026-12-25):** The first occurrence of an element name followed by a given dot count opens that element; the matching subsequent occurrence of the same element name with the same dot count closes it. For example, the first `button..` opens and the next matching `button..` closes. The parser must track nesting and reject mismatched names or dot counts rather than silently repairing them.
 
 ### 6.3 File references
 
@@ -271,7 +271,7 @@ These are specification gaps, not permission to invent syntax. The author may de
 |---|---|---|
 | ZSPEC-01 | **Resolved:** use `element:#id` as the canonical element-ID reference; `@id` is not an alias. | Decision recorded 2026-12-25. |
 | ZSPEC-02 | Are identifiers case-sensitive? Which characters are allowed? | Required for symbol resolution. |
-| ZSPEC-03 | How is opening versus closing of same-name dot-depth tags distinguished? | Required for deterministic parsing. |
+| ZSPEC-03 | **Resolved:** the first matching `tag..` occurrence opens; the next same-name, same-dot-count occurrence closes it, subject to valid nesting. | Decision recorded 2026-12-25. |
 | ZSPEC-04 | Are indentation and blank lines significant, or are dots alone authoritative? | Required for nested blocks and diagnostics. |
 | ZSPEC-05 | What is the exact syntax for grid start/span, fixed/movable and scroll behavior? | Layout implementation cannot infer it. |
 | ZSPEC-06 | How are the 9×16, 9×20 and 16×9 grids selected and adapted? | Required for responsive layout. |
