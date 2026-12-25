@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Editor, { type OnMount } from "@monaco-editor/react";
 import type * as Monaco from "monaco-editor";
-import { Activity, Braces, ChevronDown, Code2, FileCode2, FolderOpen, Plus, Save, Search, Settings2, Smartphone, Terminal } from "lucide-react";
+import { Activity, Braces, ChevronDown, Code2, FileCode2, FilePlus, FolderOpen, Pencil, Plus, Save, Search, Settings2, Smartphone, Terminal, Trash2 } from "lucide-react";
 import { registerZLanguage } from "./zLanguage";
 import { parseZSource } from "../../compiler/parser";
 import { analyzeZDocument } from "../../compiler/semantic";
@@ -15,6 +15,10 @@ declare global {
     openFile: () => Promise<{name:string;content:string}|null>;
     openProject: () => Promise<{entry:string;files:Array<{name:string;content:string}>;diagnostics:Array<{code:string;severity:"error"|"warning";message:string;start:{file:string;line:number;column:number;offset:number};end:{file:string;line:number;column:number;offset:number}}>;ok:boolean}|null>;
     saveProjectFile: (name:string,content:string) => Promise<{name:string}|null>;
+    createProjectFile: (name:string) => Promise<{name:string;content:string}>;
+    renameProjectFile: (from:string,to:string) => Promise<{from:string;name:string}>;
+    deleteProjectFile: (name:string) => Promise<{name:string}>;
+    clipboardWriteText: (text:string) => Promise<{written:boolean}>;
     saveFile: (content:string) => Promise<{name:string}|null>;
   } }
 }
@@ -67,6 +71,14 @@ export default function App() {
           setTab({ name: page + ".z", content });
           setDirty(false);
           setStatus("Navigated to " + page + ".z");
+        },
+        capabilities: {
+          clipboardWriteText: async input => {
+            if (!input || typeof input !== "object" || !("text" in input) || typeof (input as {text:unknown}).text !== "string") throw new Error("clipboardWriteText requires { text: string }.");
+            const result = await window.zStudio?.clipboardWriteText((input as {text:string}).text);
+            if (!result?.written) throw new Error("Clipboard operation was not confirmed by the host.");
+            return result;
+          }
         },
         onStateChange: state => setStatus("Behavior state updated · " + Object.keys(state).length + " value(s)")
       });
@@ -121,6 +133,45 @@ export default function App() {
     const content=projectFiles[name];if(content===undefined)return;
     setTab({name:name+".z",content});setDirty(false);setStatus("Opened "+name+".z");
   }
+  async function createProjectFile(){
+    if(!projectOpen)return;
+    const name=window.prompt("New page name (letters and numbers; no .z):");
+    if(!name)return;
+    try{
+      const file=await window.zStudio?.createProjectFile(name.trim());
+      if(!file)return;
+      const key=file.name.replace(/\\.z$/i,"");
+      setProjectFiles(current=>({...current,[key]:file.content}));
+      setTab({name:file.name,content:file.content});setDirty(false);setStatus("Created "+file.name);
+    }catch(error){setStatus("Create failed: "+(error instanceof Error?error.message:"Unknown error"));}
+  }
+  async function renameProjectFile(){
+    if(!projectOpen)return;
+    const current=tab.name.replace(/\\.z$/i,"");
+    if(current.toLowerCase()==="index")return setStatus("The index.z entry page cannot be renamed here.");
+    const next=window.prompt("Rename page (letters and numbers; no .z):",current);
+    if(!next||next.trim()===current)return;
+    try{
+      const result=await window.zStudio?.renameProjectFile(current,next.trim());
+      if(!result)return;
+      setProjectFiles(files=>{const copy={...files};const content=copy[current];delete copy[current];copy[next.trim()]=content;return copy;});
+      setTab({name:result.name,content:tab.content});setDirty(false);setStatus("Renamed "+result.from+" to "+result.name+" · recheck references");
+    }catch(error){setStatus("Rename failed: "+(error instanceof Error?error.message:"Unknown error"));}
+  }
+  async function deleteProjectFile(){
+    if(!projectOpen)return;
+    const current=tab.name.replace(/\\.z$/i,"");
+    if(current.toLowerCase()==="index")return setStatus("The index.z entry page cannot be deleted here.");
+    if(!window.confirm("Permanently delete "+current+".z? References to this page may need updating."))return;
+    try{
+      const result=await window.zStudio?.deleteProjectFile(current);
+      if(!result)return;
+      const nextFiles={...projectFiles};delete nextFiles[current];setProjectFiles(nextFiles);
+      const fallback=nextFiles.index!==undefined?"index":Object.keys(nextFiles)[0];
+      if(fallback)setTab({name:fallback+".z",content:nextFiles[fallback]});
+      setDirty(false);setStatus("Deleted "+result.name+" · reopen project to refresh dependency diagnostics");
+    }catch(error){setStatus("Delete failed: "+(error instanceof Error?error.message:"Unknown error"));}
+  }
   return <div className="app-shell">
     <header className="topbar"><div className="brand"><div className="brand-mark">Z</div><div><b>Z Studio</b><small>LANGUAGE WORKSPACE</small></div></div>
       <div className="top-actions"><button onClick={newFile}><Plus size={15}/> New</button><button onClick={openFile}><FolderOpen size={15}/> Open</button><button onClick={openProject}><FolderOpen size={15}/> Open Project</button><button className="primary" onClick={saveFile}><Save size={15}/> Save</button><span className="version">PREVIEW 0.1.0</span></div>
@@ -128,7 +179,7 @@ export default function App() {
     <div className="menubar"><span>File</span><span>Edit</span><span>Selection</span><span>View</span><span>Run</span><span>Help</span><div className="spacer"/><span className="workspace-label">Z LANGUAGE PROJECT <ChevronDown size={13}/></span></div>
     <main className="workbench">
       <aside className="activitybar"><div className="active"><FileCode2/></div><div><Search/></div><div><Braces/></div><div><Activity/></div><div className="bottom"><Settings2/></div></aside>
-      <aside className="sidebar"><div className="side-heading">EXPLORER <ChevronDown size={13}/></div><div className="project-name"><ChevronDown size={13}/> {projectOpen?"PROJECT · index.z":"Z PROJECT"}</div>{projectOpen ? Object.keys(projectFiles).sort((a,b)=>a==="index"?-1:b==="index"?1:a.localeCompare(b)).map(name=><div key={name} className={"file-row "+(tab.name===name+".z"?"selected":"")} onClick={()=>selectProjectFile(name)}><FileCode2 size={15}/>{name}.z{tab.name===name+".z"&&dirty&&<i>●</i>}</div>) : <div className="file-row selected"><FileCode2 size={15}/>{tab.name}{dirty&&<i>●</i>}</div>}<div className="side-note">{projectOpen?Object.keys(projectFiles).length+" resolved project page(s).":"Open a project folder containing index.z to load linked pages."}</div>
+      <aside className="sidebar"><div className="side-heading">EXPLORER <ChevronDown size={13}/></div><div className="project-name"><ChevronDown size={13}/> {projectOpen?"PROJECT · index.z":"Z PROJECT"}</div>{projectOpen&&<div className="explorer-actions"><button title="New page" onClick={createProjectFile}><FilePlus size={13}/></button><button title="Rename selected page" onClick={renameProjectFile} disabled={!projectOpen||tab.name.toLowerCase()==="index.z"}><Pencil size={13}/></button><button title="Delete selected page" onClick={deleteProjectFile} disabled={!projectOpen||tab.name.toLowerCase()==="index.z"}><Trash2 size={13}/></button></div>}{projectOpen ? Object.keys(projectFiles).sort((a,b)=>a==="index"?-1:b==="index"?1:a.localeCompare(b)).map(name=><div key={name} className={"file-row "+(tab.name===name+".z"?"selected":"")} onClick={()=>selectProjectFile(name)}><FileCode2 size={15}/>{name}.z{tab.name===name+".z"&&dirty&&<i>●</i>}</div>) : <div className="file-row selected"><FileCode2 size={15}/>{tab.name}{dirty&&<i>●</i>}</div>}<div className="side-note">{projectOpen?Object.keys(projectFiles).length+" resolved project page(s).":"Open a project folder containing index.z to load linked pages."}</div>
         <div className="outline"><span>OUTLINE</span><small>Structure appears here as Z parsing is added.</small></div>
       </aside>
       <section className="editor-area"><div className="tabbar"><div className="tab active"><FileCode2 size={14}/>{tab.name}{dirty&&<i>●</i>}<span className="close">×</span></div><div className="editor-tools"><span>UTF-8</span><span> Z</span></div></div>
