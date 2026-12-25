@@ -18,7 +18,7 @@ const SECRET_PATTERNS = [
   /AIza[0-9A-Za-z_-]{30,}/,
   /xox[baprs]-[A-Za-z0-9-]{10,}/,
   /AKIA[0-9A-Z]{16}/,
-  /eyJ[A-Za-z0-9_-]{10,}\\.eyJ[A-Za-z0-9_-]{10,}/,
+  /eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}/,
   /-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----/
 ];
 
@@ -81,7 +81,7 @@ export function parseZSource(source: string, file = "main.z"): ZCompileResult {
       }
 
       const credentialValue = cleanValue(property.value);
-      for (const match of credentialValue.matchAll(/element:#([^\\s,;]+)/g)) {
+      for (const match of credentialValue.matchAll(/element:#([^\s,;]+)/g)) {
         const id = match[1];
         if (!/^[A-Za-z][A-Za-z0-9]*$/.test(id)) {
           diagnostics.push(diagnostic("Z2009", "Element references must use element:#identifier with a valid case-sensitive identifier.", token.location));
