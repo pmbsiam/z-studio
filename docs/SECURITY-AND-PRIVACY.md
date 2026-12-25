@@ -42,4 +42,8 @@ The initial Z lexer/parser now adds source-located blocking diagnostics for:
 - file references that do not match the restricted `file:#name` identifier form;
 - likely hard-coded credentials in sensitive property names and common token/key formats, with diagnostic messages that do not echo the detected value.
 
-A Node built-in test suite covers these cases and case-sensitive IDs. This is an initial parser-stage guard, not a complete secret scanner, file resolver, safe renderer, network policy engine or artifact scanner. Those release gates remain mandatory.
+A Node built-in test suite covers these cases and case-sensitive IDs.
+
+The first preview renderer now supports a restricted element/property allowlist. Display text is passed as React text children (never `dangerouslySetInnerHTML`), style values are validated before entering inline style objects, media URLs are limited to HTTPS without embedded credentials, and unsupported tags are shown as unsupported rather than dynamically interpreted. No Z-authored event code is executed by this preview yet.
+
+This is an initial parser/preview guard, not a complete secret scanner, file resolver, network policy engine, capability broker or artifact scanner. Those release gates remain mandatory. This is an initial parser-stage guard, not a complete secret scanner, file resolver, safe renderer, network policy engine or artifact scanner. Those release gates remain mandatory.
