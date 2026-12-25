@@ -91,7 +91,12 @@ export function analyzeZDocument(document: ZDocument): ZSemanticResult {
 
   for (const node of document.body) {
     if (node.kind === "element") visit(node);
-    else inspect(node);
+    else {
+      inspect(node);
+      if (node.name === "act as" && valueOf(node).length > 0 && valueOf(node).length <= 500) {
+        roles.push({ description: valueOf(node), location: node.location });
+      }
+    }
   }
 
   return { diagnostics, symbols, effectiveProperties, pageReferences, roles, pageTransitions };
