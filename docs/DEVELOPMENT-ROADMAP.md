@@ -86,5 +86,5 @@ See [COMPILER-ARCHITECTURE.md](COMPILER-ARCHITECTURE.md) for exact contracts and
 ### Still not complete
 - The behavior source grammar is not yet approved; internal TypeScript IR is not Z source syntax.
 - The project loader is not yet connected to a multi-file Explorer UI.
-- Behavior IR is not yet generated from source or wired to preview controls. Exact source grammar and nesting for work/task/action/activity remain author-approval blockers; do not invent them.
+- The v0.1 behavior grammar now lowers source to typed IR and preview click/touch events dispatch into the runtime. Remaining work: trusted adapters for selected platform capabilities, richer project-wide semantic linking, editor diagnostics for lowering positions, and broader behavior tests.
 - Full type system, expression analysis, data-flow analysis, database/API/OAuth adapters, device capability broker, Web ZIP backend and Android Kotlin/Gradle backend remain unfinished.
