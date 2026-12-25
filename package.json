@@ -28,7 +28,8 @@
     "electron-builder": "^26.18.0",
     "electron-vite": "^3.0.0",
     "typescript": "^5.7.2",
-    "vite": "^6.0.7"
+    "vite": "^6.0.7",
+    "playwright": "^1.57.0"
   },
   "build": {
     "appId": "com.pmbsiam.zstudio",

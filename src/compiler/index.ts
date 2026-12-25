@@ -11,11 +11,8 @@ export { validateZExpression } from "./expression-types";
 export type { ZValueType,ZExpression,ZExpressionResult } from "./expression-types";
 export { linkZProject, resolveZProjectSymbol } from "./project-linker";
 export type { ZProjectSymbol,ZProjectLinkResult,ZProjectSymbolQuery } from "./project-linker";
-export { exportZProjectWeb } from "./backends/web";
-export type { ZWebExport } from "./backends/web";
-export { generateZAndroidProject } from "./backends/android";
-export type { ZAndroidProject } from "./backends/android";
-
+export { exportZProjectWeb,exportZProjectWebFromDirectory,writeZWebExport,createZWebZip } from "./backends/web";
+export type { ZWebExport,ZWebExportOptions,ZWebAssetBinding,ZWebZip } from "./backends/web";
 export { ZCapabilityBroker } from "../runtime/capability-broker";
 export type { ZCapabilityName,ZPermissionState,ZPermissionAdapter,ZCapabilityHandler } from "../runtime/capability-broker";
 export { ZPlatformRegistry,ZPlatformSession } from "../runtime/platform";
