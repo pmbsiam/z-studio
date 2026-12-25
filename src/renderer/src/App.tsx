@@ -7,8 +7,8 @@ import { registerZLanguage } from "./zLanguage";
 declare global {
   interface Window { zStudio?: {
     newFile: () => Promise<boolean>;
-    openFile: () => Promise<{path:string;name:string;content:string}|null>;
-    saveFile: (content:string) => Promise<{path:string;name:string}|null>;
+    openFile: () => Promise<{name:string;content:string}|null>;
+    saveFile: (content:string) => Promise<{name:string}|null>;
   } }
 }
 const starter = `div...
