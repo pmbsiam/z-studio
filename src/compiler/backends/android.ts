@@ -63,7 +63,9 @@ function behaviorCode(file:ZResolvedFile,pages:string[],diagnostics:string[],sco
   taskLines.join("\n").replaceAll("zState[","zState_"+scope+"[").replaceAll("runZStep(task,","runZStep_"+scope+"(task,"),
   "  }","}"
  ].join("\n");
- const bindings=program.activities.map(a=>"root.findViewWithTag<View>("+q(a.elementId)+")?.setOnClickListener { runZTask_"+scope+"("+q(a.task)+") }");
+ const bindings=program.activities.map(a=>a.trigger==="click"
+  ?"root.findViewWithTag<View>("+q(a.elementId)+")?.setOnClickListener { runZTask_"+scope+"("+q(a.task)+") }"
+  :"root.findViewWithTag<View>("+q(a.elementId)+")?.setOnTouchListener { _, event -> if (event.action == MotionEvent.ACTION_UP) runZTask_"+scope+"("+q(a.task)+"); true }");
  return{declarations,bindings};
 }
 /** Generates a native Kotlin/Android Views project. It does not use WebView. */
@@ -83,7 +85,7 @@ export function generateZAndroidProject(project:ZProjectResult,applicationId="co
  const functions=pages.map(p=>"   "+q(p)+" -> buildPage_"+p+"()").join("\n");
  const kotlin=[
   "package "+pkg,"import android.app.Activity","import android.os.Bundle","import android.graphics.Color",
-  "import android.os.Handler","import android.os.Looper","import android.view.View","import android.view.ViewGroup",
+  "import android.os.Handler","import android.os.Looper","import android.view.View","import android.view.ViewGroup","import android.view.MotionEvent",
   "import android.widget.Button","import android.widget.EditText","import android.widget.ImageView","import android.widget.LinearLayout","import android.widget.TextView",
   "","class MainActivity : Activity() {",
   " override fun onCreate(savedInstanceState: Bundle?) { super.onCreate(savedInstanceState); showPage("+q(project.entry)+") }",
