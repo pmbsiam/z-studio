@@ -647,10 +647,9 @@ test("Supabase Auth signup supports email-confirmation-required projects without
     SUPABASE_PUBLISHABLE_KEY: "sb_publishable_test"
   }, "signUp", { email: "new@example.com", password: "long-enough", codeChallenge: "A".repeat(43), redirectTo: "zstudio://auth/callback?flow=abcdefghijklmnopqrstuvwx" }, null, async (url, init) => {
     const target = new URL(String(url));
-    assert.equal(target.searchParams.get("code_challenge"), "A".repeat(43));
-    assert.equal(target.searchParams.get("code_challenge_method"), "s256");
+    assert.equal(target.searchParams.get("code_challenge"), null);
     assert.equal(target.searchParams.get("redirect_to"), "zstudio://auth/callback?flow=abcdefghijklmnopqrstuvwx");
-    assert.deepEqual(JSON.parse(init.body), { email: "new@example.com", password: "long-enough" });
+    assert.deepEqual(JSON.parse(init.body), { email: "new@example.com", password: "long-enough", code_challenge: "A".repeat(43), code_challenge_method: "s256" });
     return new Response(JSON.stringify({ user: { id: "user-2", email: "new@example.com" }, session: null }), { status: 200 });
   });
   assert.equal(result.session, null);
