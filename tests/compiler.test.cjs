@@ -457,3 +457,17 @@ test("project resolver includes the act-changer destination page", async () => {
     await fs.rm(root, { recursive: true, force: true });
   }
 });
+
+
+test("project resolver retains the exact source text for Explorer editing", async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "z-project-source-"));
+  try {
+    const source = "div...\\n  text: Explorer source.\\ndiv...";
+    await fs.writeFile(path.join(root, "index.z"), source, "utf8");
+    const project = await loadZProject(root);
+    assert.equal(project.ok, true);
+    assert.equal(project.files.get("index").source, source);
+  } finally {
+    await fs.rm(root, { recursive: true, force: true });
+  }
+});
