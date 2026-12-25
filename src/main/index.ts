@@ -32,7 +32,8 @@ function senderWindow(event: Electron.IpcMainInvokeEvent): BrowserWindow {
   return parent;
 }
 const MAX_SECRET_VALUE_BYTES = 8192;
-const MAX_SECRET_VAULT_BYTES = 64 * 1024;
+const MAX_SECRET_PLAINTEXT_BYTES = 64 * 1024;
+const MAX_SECRET_FILE_BYTES = 96 * 1024;
 type ProjectSecrets = Record<string, string>;
 
 async function assertSecureSecretStorage(): Promise<void> {
@@ -68,7 +69,7 @@ async function readProjectSecrets(project: { root: string }): Promise<ProjectSec
   let info: Awaited<ReturnType<typeof lstat>>;
   try { info = await lstat(path); }
   catch (error) { if ((error as NodeJS.ErrnoException).code === "ENOENT") return Object.create(null) as ProjectSecrets; throw error; }
-  if (!info.isFile() || info.isSymbolicLink() || info.size > MAX_SECRET_VAULT_BYTES || await realpath(path) !== path) {
+  if (!info.isFile() || info.isSymbolicLink() || info.size > MAX_SECRET_FILE_BYTES || await realpath(path) !== path) {
     throw new Error("secrets.z must be a regular encrypted vault file inside the project root.");
   }
   let envelope: { format?: unknown; ciphertext?: unknown };
@@ -78,12 +79,12 @@ async function readProjectSecrets(project: { root: string }): Promise<ProjectSec
     if (!opened.isFile() || opened.dev !== info.dev || opened.ino !== info.ino || opened.size > MAX_SECRET_VAULT_BYTES) {
       throw new Error("secrets.z changed while it was being opened.");
     }
-    const buffer = Buffer.alloc(MAX_SECRET_VAULT_BYTES + 1);
+    const buffer = Buffer.alloc(MAX_SECRET_FILE_BYTES + 1);
     const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0);
-    if (bytesRead > MAX_SECRET_VAULT_BYTES) throw new Error("secrets.z exceeds the encrypted vault size limit.");
+    if (bytesRead > MAX_SECRET_FILE_BYTES) throw new Error("secrets.z exceeds the encrypted vault size limit.");
     envelope = JSON.parse(buffer.subarray(0, bytesRead).toString("utf8")) as { format?: unknown; ciphertext?: unknown };
   } finally { await handle.close(); }
-  if (envelope.format !== "z-secret-v1" || typeof envelope.ciphertext !== "string" || envelope.ciphertext.length > MAX_SECRET_VAULT_BYTES) {
+  if (envelope.format !== "z-secret-v1" || typeof envelope.ciphertext !== "string" || envelope.ciphertext.length > MAX_SECRET_FILE_BYTES) {
     throw new Error("secrets.z has an unsupported or invalid encrypted vault format.");
   }
   let decoded: unknown;
@@ -113,7 +114,7 @@ async function writeProjectSecrets(root: string, secrets: ProjectSecrets): Promi
     if (!existing.isFile() || existing.isSymbolicLink() || await realpath(path) !== path) throw new Error("Refusing to replace a non-regular secrets.z file.");
   } catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error; }
   const plaintext = JSON.stringify(secrets);
-  if (Buffer.byteLength(plaintext, "utf8") > MAX_SECRET_VAULT_BYTES) throw new Error("Secret vault exceeds the 64 KiB limit.");
+  if (Buffer.byteLength(plaintext, "utf8") > MAX_SECRET_PLAINTEXT_BYTES) throw new Error("Secret vault exceeds the 64 KiB limit.");
   const ciphertext = (await safeStorage.encryptStringAsync(plaintext)).toString("base64");
   const envelope = JSON.stringify({ format: "z-secret-v1", ciphertext });
   const temporary = join(root, `.secrets.z.${process.pid}.${Date.now()}.tmp`);
