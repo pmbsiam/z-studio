@@ -231,6 +231,7 @@ test("behavior runtime runs work-task-action sequentially for a click activity",
       { kind: "navigate", page: "home" }
     ] }],
     tasks: [{ name: "saveTask", action: "saveFlow" }],
+    elements: ["saveButton"], pages: ["home"],
     works: [{ elementId: "saveButton", task: "saveTask" }],
     activities: [{ elementId: "saveButton", trigger: "click", task: "saveTask" }]
   }, { navigate: page => { navigated.push(page); } });
@@ -244,6 +245,7 @@ test("behavior runtime requires explicit trusted capability adapters", async () 
   const runtime = createZBehaviorRuntime({
     actions: [{ name: "cameraFlow", steps: [{ kind: "call capability", capability: "camera", input: null }] }],
     tasks: [{ name: "cameraTask", action: "cameraFlow" }],
+    elements: ["cameraButton"],
     works: [{ elementId: "cameraButton", task: "cameraTask" }],
     activities: [{ elementId: "cameraButton", trigger: "pointer touch", task: "cameraTask" }]
   }, { navigate: () => undefined });
@@ -263,6 +265,7 @@ test("behavior runtime enforces a global concurrent task limit", async () => {
   const runtime = createZBehaviorRuntime({
     actions: [{ name: "slowFlow", steps: [{ kind: "wait", milliseconds: 35 }] }],
     tasks: [{ name: "slowTask", action: "slowFlow" }],
+    elements: ["waitButton"],
     works: [{ elementId: "waitButton", task: "slowTask" }],
     activities: [{ elementId: "waitButton", trigger: "click", task: "slowTask" }]
   }, { navigate: () => undefined }, { maxConcurrentTasks: 1 });
@@ -276,6 +279,7 @@ test("behavior runtime supports cancellation through AbortSignal-aware capabilit
   const runtime = createZBehaviorRuntime({
     actions: [{ name: "longFlow", steps: [{ kind: "call capability", capability: "longTask", input: null }] }],
     tasks: [{ name: "longTask", action: "longFlow" }],
+    elements: ["runButton"],
     works: [{ elementId: "runButton", task: "longTask" }],
     activities: [{ elementId: "runButton", trigger: "click", task: "longTask" }]
   }, {
@@ -295,6 +299,7 @@ test("behavior runtime supports cancellation through AbortSignal-aware capabilit
 test("behavior runtime rejects unsupported event triggers", () => {
   assert.throws(() => createZBehaviorRuntime({
     actions: [], tasks: [], works: [],
+    elements: ["buttonOne"],
     activities: [{ elementId: "buttonOne", trigger: "load", task: "missingTask" }]
   }, { navigate: () => undefined }), ZBehaviorConfigurationError);
 });
@@ -303,6 +308,7 @@ test("behavior runtime redacts trusted adapter exception details", async () => {
   const runtime = createZBehaviorRuntime({
     actions: [{ name: "privateFlow", steps: [{ kind: "call capability", capability: "privateService", input: null }] }],
     tasks: [{ name: "privateTask", action: "privateFlow" }],
+    elements: ["privateButton"],
     works: [{ elementId: "privateButton", task: "privateTask" }],
     activities: [{ elementId: "privateButton", trigger: "click", task: "privateTask" }]
   }, {
@@ -319,6 +325,7 @@ test("act changer navigates only after the assigned act-as task succeeds", async
   const runtime = createZBehaviorRuntime({
     actions: [{ name: "collectFlow", steps: [{ kind: "set state", key: "collected", value: true }] }],
     tasks: [{ name: "collectTask", action: "collectFlow" }],
+    elements: ["loginForm"], pages: ["home"],
     works: [{ elementId: "loginForm", task: "collectTask" }],
     activities: [{ elementId: "loginForm", trigger: "click", task: "collectTask" }],
     roles: [{ description: "input collector and database sender" }],
@@ -336,6 +343,7 @@ test("act changer does not navigate after a failed task", async () => {
   const runtime = createZBehaviorRuntime({
     actions: [{ name: "failFlow", steps: [{ kind: "call capability", capability: "missingService", input: null }] }],
     tasks: [{ name: "failTask", action: "failFlow" }],
+    elements: ["submitButton"], pages: ["home"],
     works: [{ elementId: "submitButton", task: "failTask" }],
     activities: [{ elementId: "submitButton", trigger: "click", task: "failTask" }],
     transitions: [{ afterTask: "failTask", page: "home" }]
