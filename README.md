@@ -159,3 +159,23 @@ button..
 পরবর্তী আলোচনার প্রশ্নসমূহ (অমীমাংসিত)
 প্রশ্ন ৯: আমরা কি এখন কোনো অবশিষ্ট সিনট্যাক্স (যেমন: লাইক/কাউন্টার হিসাব বা ডার্ক/লাইট থিম) নির্ধারণ করব, নাকি সরাসরি Z-এর ট্রান্সপাইলার ও এডিটর তৈরির কাজ শুরু করব?
 
+
+
+## Current engineering status
+
+Z Studio now includes an initial source-located Z lexer/parser, structural AST, editor diagnostics, parser security checks and a restricted safe preview renderer. The supported grammar is documented in [docs/Z-LANGUAGE-GRAMMAR.md](docs/Z-LANGUAGE-GRAMMAR.md). This is not yet the complete Z compiler/runtime: Z-authored actions/events are not executed, and web export, Android/Kotlin export, project file loading and provider integrations remain unfinished.
+
+## Development checks
+
+Run these commands from the repository root:
+
+```bash
+npm install
+npm run typecheck
+npm test
+npm run build
+npm run security:scan
+npm run dist:win
+```
+
+The Windows CI additionally runs a moderate-or-higher dependency audit and scans generated text bundles and packaged ASAR contents before uploading Windows artifacts. Keep private credentials out of source and client builds; local `secrets.z` files are ignored by Git and must never be shipped in client artifacts.
