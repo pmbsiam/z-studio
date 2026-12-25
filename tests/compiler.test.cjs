@@ -69,3 +69,16 @@ test("reports unclosed elements", () => {
   assert.equal(result.ok, false);
   assert.ok(result.diagnostics.some(item => item.code === "Z2006"));
 });
+
+test("blocks literal credentials without echoing the value", () => {
+  const result = parseZSource("api key: example-secret-value.");
+  assert.equal(result.ok, false);
+  const issue = result.diagnostics.find(item => item.code === "Z2007");
+  assert.ok(issue);
+  assert.equal(issue.message.includes("example-secret-value"), false);
+});
+
+test("allows the documented secure credential placeholder", () => {
+  const result = parseZSource("value: SECURE_CREDENTIAL_REFERENCE.");
+  assert.equal(result.ok, true);
+});
