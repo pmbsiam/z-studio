@@ -52,8 +52,8 @@
 
 ### Capability abuse and confused deputy
 - **Threats:** Z source invokes unapproved host functions, supplies attacker-controlled identifiers, exceeds resource limits, or mistakes UI role metadata for authorization.
-- **Current mitigations:** typed internal behavior IR; own-property capability lookup; explicit host adapter registration; bounded action steps, waits and concurrency; cancellation; redacted adapter errors; role metadata grants no capability.
-- **Remaining work:** capability broker with per-capability schemas, user consent, OS permission lifecycle, revocation, audit trail and platform support declarations.
+- **Current mitigations:** typed internal behavior IR; explicit host adapter registration; deny-by-default project/capability grants; mandatory host input validators; bounded plain-JSON input (64 KiB, depth and node ceilings); per-capability concurrency and timeout limits; invocation cancellation; generation counters that prevent stale permission responses restoring a revoked grant; project-wide revocation before platform teardown; metadata-only audit events; redacted adapter errors; role metadata grants no capability.
+- **Remaining work:** concrete OS permission prompts and platform-specific resource adapters, user-facing consent/revoke UI, persistent consent policy (if approved), audit retention policy, provider-specific input schemas, and live device permission tests. The broker's grant is not a substitute for provider authorization or OS permission.
 
 ### Provider/API abuse
 - **Threats:** SSRF, redirect-based origin changes, privileged key exposure, unbounded requests, unauthorized data access.

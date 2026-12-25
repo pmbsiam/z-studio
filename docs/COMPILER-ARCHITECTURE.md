@@ -93,7 +93,7 @@ The Node test suite covers semantic property resolution, invalid semantic values
 
 ### Capability broker and permission lifecycle
 
-`ZCapabilityBroker` is a host-owned, deny-by-default broker. The host must register a typed handler before the capability can be requested. A grant is scoped to a project and capability, permission requests are reasoned and explicit, and revoke aborts in-flight calls in that scope. Grants are volatile; persistence and OS permission prompts must be implemented by a trusted platform permission adapter. The broker does not itself prove OS permission or provider authorization.
+`ZCapabilityBroker` is a host-owned, deny-by-default broker. Each capability registration requires a host input type guard; the broker additionally clones and freezes bounded plain JSON input, rejecting accessors, prototype-bearing objects, unsafe keys, cycles, excessive depth/node counts and payloads above 64 KiB. Invocations recheck project-scoped grants, enforce per-capability concurrency and timeout limits, link external cancellation, and fail closed after revoke. Generation counters prevent a delayed permission response from restoring a revoked grant. Project shutdown revokes active grants and aborts calls before platform teardown. Metadata-only audit callbacks never receive inputs, outputs or permission reasons. Grants are volatile; actual OS prompts, native resource cleanup and provider authorization remain responsibilities of trusted platform/provider adapters.
 
 ### Runtime/platform abstraction
 
