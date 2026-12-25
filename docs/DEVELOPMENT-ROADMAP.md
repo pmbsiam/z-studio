@@ -45,3 +45,27 @@ The project follows dependency order. A polished desktop shell is not completion
 - [ ] Documentation and known limitations published.
 
 A feature is complete only when implemented, tested on target devices/providers, documented, permission-checked and secure by default. UI mockups and placeholder success messages do not qualify.
+
+## Verified progress update (2026-12-25)
+
+The following implementation slices are now present in `main`:
+- The specification draft records ZSPEC-01–60 as author-approved baseline decisions; ZSPEC-61–70 remain proposals pending explicit review.
+- A structural grammar document describes only the currently implemented subset.
+- A line lexer, structural AST parser and source-located diagnostics are implemented.
+- Initial parser checks cover tag/dot nesting, mandatory property terminators, duplicate IDs, restricted file references, canonical case-sensitive `element:#identifier` references, rejection of `@` as an element-reference alias, and heuristic hard-coded credential detection.
+- Monaco markers and the output panel display parser diagnostics.
+- A restricted live preview renders a small allowlisted UI subset. Text remains text, style values are allowlisted, and no author-authored event/action code is executed.
+- Windows CI has a verified successful checkpoint at commit `900f95b55da5cbbcd983a08572aa1906a6cfc373`, including type-check, parser tests, Windows installer, portable package and artifact upload.
+
+### Still blocking a complete release
+
+- Full semantic/type analysis, expression system, approved work/task/action/activity grammar and executable runtime.
+- Project-root resolver with traversal/symlink tests and multi-file `index.z` loading.
+- Complete secret scanner and artifact scan across every release format; independent security review.
+- Reproducible dependency lockfile and clean dependency audit.
+- Network/integration engine, OAuth/webhooks/GraphQL/WebSocket, provider-specific tests and secure credential vault.
+- Device capability broker and Android permission lifecycle.
+- Web ZIP backend and native Kotlin/Gradle Android project/APK/AAB backend.
+- Real-device testing, debugger/profiler, clean-machine installer testing and release signing.
+
+A successful Windows build checkpoint is not a completed Z language implementation or a production security certification. Newer commits must pass their own CI run before being treated as verified.
