@@ -79,6 +79,6 @@ test("blocks literal credentials without echoing the value", () => {
 });
 
 test("allows the documented secure credential placeholder", () => {
-  const result = parseZSource("value: SECURE_CREDENTIAL_REFERENCE.");
+  const result = parseZSource("api key: SECURE_CREDENTIAL_REFERENCE.");
   assert.equal(result.ok, true);
 });
