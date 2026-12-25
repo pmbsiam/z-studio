@@ -120,9 +120,8 @@ export async function executeSupabaseAuth(
     const redirect = new URL(redirectTo);
     if (redirect.protocol !== "zstudio:" || redirect.hostname !== "auth" || redirect.pathname !== "/callback" || redirect.username || redirect.password || redirect.port || redirect.hash) throw new Error("Invalid email confirmation callback URL.");
     endpoint = new URL("auth/v1/signup", url);
-    endpoint.searchParams.set("code_challenge", challenge);
-    endpoint.searchParams.set("code_challenge_method", "s256");
     endpoint.searchParams.set("redirect_to", redirect.toString());
+    body = { ...body, code_challenge: challenge, code_challenge_method: "s256" };
   } else if (operation === "exchangeCode") {
     if (!isRecord(input) || typeof input.code !== "string" || input.code.length < 8 || input.code.length > 2048 || typeof input.verifier !== "string" || !/^[A-Za-z0-9_-]{43,128}$/.test(input.verifier)) throw new Error("Invalid or missing PKCE callback code/verifier.");
     endpoint = new URL("auth/v1/token?grant_type=pkce", url);
