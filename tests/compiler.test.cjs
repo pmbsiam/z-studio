@@ -119,3 +119,15 @@ test("detects JWT-like hard-coded credential values", () => {
   assert.equal(result.ok, false);
   assert.ok(result.diagnostics.some(item => item.code === "Z2007"));
 });
+
+test("does not accept @ as an element reference alias", () => {
+  const result = parseZSource("click: @loginbutton.");
+  assert.equal(result.ok, false);
+  assert.ok(result.diagnostics.some(item => item.code === "Z2010"));
+});
+
+test("rejects malformed element reference identifiers", () => {
+  const result = parseZSource("click: element:#bad-id.");
+  assert.equal(result.ok, false);
+  assert.ok(result.diagnostics.some(item => item.code === "Z2009"));
+});
