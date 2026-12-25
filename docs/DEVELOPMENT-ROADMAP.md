@@ -69,3 +69,22 @@ The following implementation slices are now present in `main`:
 - Real-device testing, debugger/profiler, clean-machine installer testing and release signing.
 
 A successful Windows build checkpoint is not a completed Z language implementation or a production security certification. Newer commits must pass their own CI run before being treated as verified.
+
+
+## Compiler foundation implementation update (2026-12-25)
+
+Implemented and added to the test build:
+- Semantic pass with case-sensitive symbols, effective-property maps (last declaration wins), page-reference collection, and initial dimension/position/role validation.
+- index.z project loader with project-root confinement, exact-case page names, symlink and file-identity checks, UTF-8 validation, a 2 MiB per-file limit, 128-file limit and 32-level dependency limit. secrets.z is not importable.
+- Typed internal behavior runtime preserving the separate work → task → action → activity model, with act-as metadata and success-only act-changer navigation.
+- Sequential action steps for primitive state updates, host navigation, bounded cancellable waits and explicitly registered host capabilities.
+- Runtime ceilings, task cancellation, capability allowlisting and redacted host-adapter failures.
+- Semantic diagnostics are now shown in the editor.
+
+See [COMPILER-ARCHITECTURE.md](COMPILER-ARCHITECTURE.md) for exact contracts and limitations.
+
+### Still not complete
+- The behavior source grammar is not yet approved; internal TypeScript IR is not Z source syntax.
+- The project loader is not yet connected to a multi-file Explorer UI.
+- Behavior IR is not yet generated from source or wired to preview controls.
+- Full type system, expression analysis, data-flow analysis, database/API/OAuth adapters, device capability broker, Web ZIP backend and Android Kotlin/Gradle backend remain unfinished.
