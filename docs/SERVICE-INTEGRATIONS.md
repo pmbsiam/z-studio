@@ -151,3 +151,62 @@ A provider is not "complete" merely because a login screen, API-key field, SDK d
 ## Completion definition
 
 The Z toolchain must support reusable native/HTTP integration primitives and a documented adapter model so Z applications can call compatible provider APIs. Each named provider becomes available only after its own official-access review, implementation and real tests. The catalogue is a compatibility target and work plan, not a false promise that all providers are already connected or that every provider permits every feature.
+
+
+## Additional requested provider categories
+
+### Web Scraping, Automation & Browsers
+Puppeteer; Playwright; Selenium; Apify; ScrapingBee; ZenRows; Bright Data; Oxylabs; Browserless; Zapier API; Make (Integromat) API; n8n API; IFTTT API; Pipedream; Bardeen; Phantombuster.
+
+Puppeteer, Playwright and Selenium are automation runtimes/tools, not necessarily hosted APIs. Android support is constrained by app sandboxing and background-execution rules. Hosted providers require their own documented APIs and accounts. Respect site terms, privacy, rate limits and access controls; do not bypass CAPTCHAs, paywalls or security restrictions.
+
+### Storage, CDN & File Management
+Backblaze B2; Wasabi; Bunny.net (BunnyCDN); Fastly; Akamai; Box API; Dropbox API; OneDrive API; MEGA API; Pinata (IPFS); Infura; Storj; MinIO; DigitalOcean Spaces; Google Cloud Storage; pCloud API.
+
+Support secure upload/download, resumable transfers where available, signed URLs, checksums, metadata, access policies and deletion. Android file access must follow scoped storage and user-granted access. IPFS pinning is not a guarantee of permanent availability.
+
+### AI Voice, Video & Avatar Generation
+HeyGen API; Synthesia API; D-ID API; Runway API; Luma Dream Machine API; Kling AI API; Suno API (unofficial); Udio API; Play.ht; Murf.ai; WellSaid Labs; DeepL API; Google Cloud Translation; AssemblyAI; Rev.ai; Speechmatics; Descript API.
+
+Verify official API availability, model access, commercial rights, voice/likeness consent, watermarking, quotas and billing. Unofficial/reverse-engineered APIs must never be labelled official or stable. Suno's unofficial API remains disabled for production unless an authorized official route becomes available.
+
+### CMS, Blogging & Content
+WordPress REST API; Contentful; Strapi; Sanity.io; Ghost API; Prismic; Storyblok; Hygraph (GraphCMS); Directus; Webflow API; Medium API; Hashnode API; Dev.to API; Substack API.
+
+Respect account ownership, publishing permissions, OAuth scopes, rate limits and content licensing. Do not assume every platform offers public write access.
+
+### Design, PDF & Document Processing
+Figma API; Canva Connect API; Adobe Creative Cloud API; Bannerbear; Placid; PDF.co; DocuSign API; Dropbox Sign (HelloSign); PandaDoc; iLovePDF API; CloudConvert; Zamzar; OCR.space; Google Cloud Vision; Tesseract OCR; QR Code Generator API; Barcode Lookup API.
+
+Tesseract OCR is a local engine, not a hosted API. Handle sensitive documents securely; validate signatures and preserve file integrity. E-signature workflows require appropriate account permissions and audit records.
+
+### Cybersecurity, VPN & Network
+VirusTotal API; Shodan API; Have I Been Pwned API; AbuseIPDB; Cloudflare Radar; IPQualityScore; Abstract API; WhoisXML API; SSL Labs API; SecurityTrails; Censys; ZeroBounce; Hunter.io; NeverBounce.
+
+Use security intelligence for authorized defensive purposes only. Respect provider terms, quotas and privacy; do not facilitate unauthorized scanning, credential theft or doxxing.
+
+### Travel, Food & Lifestyle
+Amadeus API; Skyscanner API; Booking.com API; Expedia API; Airbnb API; Uber API; Lyft API; Yelp API; Zomato API; Spoonacular; Edamam; Nutritionix; Open Food Facts; Ticketmaster API; Eventbrite API; Meetup API.
+
+Booking, travel, rideshare and marketplace services may require partner approval, affiliate enrollment or commercial contracts. Never imply live availability, confirmed reservations or prices without an authorized live response.
+
+### Education, Books & Dictionary
+Google Books API; Open Library API; Goodreads API; Merriam-Webster API; Oxford Dictionaries API; Free Dictionary API; Wikipedia API; WolframAlpha API; Khan Academy API; Coursera API; Udemy Affiliate API; Duolingo API.
+
+Verify current API availability, affiliate terms and content licensing; public web pages are not automatically licensed for bulk extraction.
+
+### Government, Space & Open Data
+World Bank API; United Nations Data API; IMF Data API; OpenFDA; WHO API; USGS Earthquake API; OpenAQ; ISS Location API; Hubble Space Telescope data/services; CERN Open Data; Data.gov.
+
+Prefer official portals, retain source provenance and timestamps, and distinguish observations from forecasts or derived estimates.
+
+### Developer Utilities, Testing & DevOps
+Docker Hub API; Kubernetes API; Jenkins API; CircleCI API; Travis CI API; Terraform Cloud API; Postman API; Swagger / OpenAPI; Ngrok API; LocalTunnel; Sentry; Bugsnag; Rollbar; SonarQube API; Snyk API; npm Registry API; PyPI API; Maven Central API.
+
+Distinguish local tools, protocols, registries and hosted APIs. Require explicit installation, permissions and version checks before executing local tools. Kubernetes and CI/CD credentials require least privilege and clear environment targeting.
+
+## Additional availability and safety notes
+- Midjourney, IMDb, Yahoo Finance, Suno, Udio, Airbnb, Booking.com and other restricted or changing services must be checked against current official access terms before implementation.
+- JSONPlaceholder is a mock/test API, not a production backend. OpenAI Gym is a machine-learning toolkit, not a hosted general-purpose API. Tesseract and browser automation libraries are local tools rather than automatically callable cloud services.
+- A provider is only marked available after documented API access, implementation, authorized sandbox/live tests, response validation, quota/error handling and secure credential lifecycle.
+- All automation, scraping, cybersecurity, payment, location, publishing and document workflows must obey law, provider terms, user consent, platform permissions and applicable safety controls.
