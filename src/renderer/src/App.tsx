@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Editor, { type OnMount } from "@monaco-editor/react";
 import type * as Monaco from "monaco-editor";
-import { Activity, Braces, ChevronDown, Code2, FileCode2, FilePlus, FolderOpen, Pencil, Plus, Save, Search, Settings2, Smartphone, Terminal, Trash2 } from "lucide-react";
+import { Activity, Braces, ChevronDown, Code2, FileCode2, FilePlus, FolderOpen, Pencil, Plus, Save, Search, Settings2, Smartphone, Terminal, Trash2, KeyRound } from "lucide-react";
 import { registerZLanguage } from "./zLanguage";
 import { parseZSource } from "../../compiler/parser";
 import { analyzeZDocument } from "../../compiler/semantic";
@@ -19,6 +19,10 @@ declare global {
     renameProjectFile: (from:string,to:string) => Promise<{from:string;name:string}>;
     deleteProjectFile: (name:string) => Promise<{name:string}>;
     clipboardWriteText: (text:string) => Promise<{written:boolean}>;
+    listSecretNames: () => Promise<string[]>;
+    setSecret: (name:string,value:string) => Promise<{saved:boolean;names:string[]}>;
+    deleteSecret: (name:string) => Promise<{deleted:boolean;names:string[]}>;
+    supabaseQuery: (input:unknown) => Promise<unknown>;
     saveFile: (content:string) => Promise<{name:string}|null>;
   } }
 }
@@ -48,6 +52,10 @@ export default function App() {
   const [projectFiles,setProjectFiles]=useState<Record<string,string>>({});
   const [projectDiagnostics,setProjectDiagnostics]=useState<Array<{code:string;severity:"error"|"warning";message:string;start:{file:string;line:number;column:number;offset:number};end:{file:string;line:number;column:number;offset:number}}>>([]);
   const [projectOpen,setProjectOpen]=useState(false);
+  const [secretsOpen,setSecretsOpen]=useState(false);
+  const [secretNames,setSecretNames]=useState<string[]>([]);
+  const [secretName,setSecretName]=useState("SUPABASE_URL");
+  const [secretValue,setSecretValue]=useState("");
   const [status,setStatus]=useState("Ready");
   const [consoleOpen,setConsoleOpen]=useState(true);
   const editorRef = useRef<Monaco.editor.IStandaloneCodeEditor | null>(null);
@@ -78,6 +86,10 @@ export default function App() {
             const result = await window.zStudio?.clipboardWriteText((input as {text:string}).text);
             if (!result?.written) throw new Error("Clipboard operation was not confirmed by the host.");
             return result;
+          },
+          supabaseQuery: async input => {
+            if (!window.zStudio) throw new Error("Desktop Supabase capability is unavailable.");
+            return window.zStudio.supabaseQuery(input);
           }
         },
         onStateChange: state => setStatus("Behavior state updated · " + Object.keys(state).length + " value(s)")
@@ -133,6 +145,31 @@ export default function App() {
     const content=projectFiles[name];if(content===undefined)return;
     setTab({name:name+".z",content});setDirty(false);setStatus("Opened "+name+".z");
   }
+  async function openSecrets(){
+    if(!projectOpen)return setStatus("Open a project before managing secrets.z.");
+    try{
+      const names=await window.zStudio?.listSecretNames();
+      if(!names)return;
+      setSecretNames(names);setSecretsOpen(true);setStatus("Encrypted project vault opened · values are never read back to the renderer.");
+    }catch(error){setStatus("Secrets vault unavailable: "+(error instanceof Error?error.message:"Unknown error"));}
+  }
+  async function saveSecret(event:React.FormEvent<HTMLFormElement>){
+    event.preventDefault();
+    if(!/^[A-Z][A-Z0-9_]{0,63}$/.test(secretName)||!secretValue){setStatus("Enter a valid uppercase secret name and a non-empty value.");return;}
+    try{
+      const result=await window.zStudio?.setSecret(secretName,secretValue);
+      if(!result?.saved)throw new Error("The host did not confirm the encrypted vault write.");
+      setSecretNames(result.names);setSecretValue("");setStatus("Encrypted secret saved: "+secretName);
+    }catch(error){setStatus("Secret save failed: "+(error instanceof Error?error.message:"Unknown error"));}
+  }
+  async function removeSecret(name:string){
+    if(!window.confirm("Delete "+name+" from this project's encrypted vault?"))return;
+    try{
+      const result=await window.zStudio?.deleteSecret(name);
+      if(!result)throw new Error("The host did not confirm the vault update.");
+      setSecretNames(result.names);setStatus(result.deleted?"Deleted secret "+name:"Secret was not present.");
+    }catch(error){setStatus("Secret deletion failed: "+(error instanceof Error?error.message:"Unknown error"));}
+  }
   async function createProjectFile(){
     if(!projectOpen)return;
     const name=window.prompt("New page name (letters and numbers; no .z):");
@@ -175,7 +212,7 @@ export default function App() {
   }
   return <div className="app-shell">
     <header className="topbar"><div className="brand"><div className="brand-mark">Z</div><div><b>Z Studio</b><small>LANGUAGE WORKSPACE</small></div></div>
-      <div className="top-actions"><button onClick={newFile}><Plus size={15}/> New</button><button onClick={openFile}><FolderOpen size={15}/> Open</button><button onClick={openProject}><FolderOpen size={15}/> Open Project</button><button className="primary" onClick={saveFile}><Save size={15}/> Save</button><span className="version">PREVIEW 0.1.0</span></div>
+      <div className="top-actions"><button onClick={newFile}><Plus size={15}/> New</button><button onClick={openFile}><FolderOpen size={15}/> Open</button><button onClick={openProject}><FolderOpen size={15}/> Open Project</button><button className="primary" onClick={saveFile}><Save size={15}/> Save</button><button onClick={openSecrets} disabled={!projectOpen}><KeyRound size={15}/> Secrets</button><span className="version">PREVIEW 0.1.0</span></div>
     </header>
     <div className="menubar"><span>File</span><span>Edit</span><span>Selection</span><span>View</span><span>Run</span><span>Help</span><div className="spacer"/><span className="workspace-label">Z LANGUAGE PROJECT <ChevronDown size={13}/></span></div>
     <main className="workbench">
@@ -192,5 +229,6 @@ export default function App() {
       <aside className="preview"><div className="preview-head"><span><Smartphone size={14}/> LIVE PREVIEW</span><span className="preview-tag">9:16</span></div><div className="phone-frame"><div className="phone-screen">{compilation.ok ? <ZPreview document={compilation.ast} onActivity={(elementId,trigger)=>{if(behaviorRuntime)void behaviorRuntime.dispatch(elementId,trigger);}} /> : <div className="preview-placeholder"><div className="preview-icon"><Code2 size={25}/></div><b>Preview paused</b><p>Fix the Z syntax diagnostics to refresh the preview.</p></div>}</div></div><div className="preview-foot">MOBILE CANVAS · 9:16</div></aside>
     </main>
     <footer className="statusbar"><span><Braces size={13}/> Z</span><span>{lines} lines</span><span>{tab.content.length} characters</span><div className="spacer"/><span>{status}</span><span>Windows · Desktop</span></footer>
+    {secretsOpen&&<div className="secrets-overlay"><section className="secrets-dialog" role="dialog" aria-modal="true" aria-labelledby="secrets-title"><header><KeyRound size={17}/><b id="secrets-title">PROJECT SECRETS</b><button type="button" onClick={()=>{setSecretsOpen(false);setSecretValue("");}}>×</button></header><p>Values are encrypted by the operating system in secrets.z. The editor and renderer cannot read existing values.</p><form onSubmit={saveSecret}><label>Secret name<input value={secretName} onChange={e=>setSecretName(e.target.value.toUpperCase())} maxLength={64} autoComplete="off" spellCheck={false}/></label><label>Secret value<input type="password" value={secretValue} onChange={e=>setSecretValue(e.target.value)} maxLength={8192} autoComplete="new-password" spellCheck={false} placeholder="Enter or replace secret value"/></label><button className="primary" type="submit">Encrypt and save</button></form><div className="secret-list"><b>Stored names (values hidden)</b>{secretNames.length?secretNames.map(name=><div key={name}><code>{name}</code><button type="button" onClick={()=>removeSecret(name)}>Delete</button></div>):<small>No secrets stored yet.</small>}</div></section></div>}
   </div>;
 }
