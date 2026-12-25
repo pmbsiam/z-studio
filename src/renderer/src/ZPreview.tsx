@@ -119,7 +119,9 @@ function safeMediaUrl(value: string): string | undefined {
   }
 }
 
-type PreviewActivity = (elementId: string, trigger: "click" | "pointer touch") => void;\n\nfunction renderElement(element: ZElement, key: string, onActivity?: PreviewActivity): React.ReactNode {
+type PreviewActivity = (elementId: string, trigger: "click" | "pointer touch") => void;
+
+function renderElement(element: ZElement, key: string, onActivity?: PreviewActivity): React.ReactNode {
   const tag = TAGS[element.name];
   if (!tag) {
     return <div key={key} role="note" style={{ color: "#b45309", padding: 6, border: "1px dashed currentColor" }}>
@@ -141,7 +143,9 @@ type PreviewActivity = (elementId: string, trigger: "click" | "pointer touch") =
   const common = {
     key,
     id: id && /^[A-Za-z][A-Za-z0-9]*$/.test(id) ? id : undefined,
-    style: styleFor(element)
+    style: styleFor(element),
+    onClick: id ? () => onActivity?.(id, "click") : undefined,
+    onPointerDown: id ? (event: React.PointerEvent) => { if (event.pointerType === "touch") onActivity?.(id, "pointer touch"); } : undefined
   };
 
   if (tag === "img") return <img {...common} src={src} alt={alt ?? ""} />;
