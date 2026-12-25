@@ -6,8 +6,9 @@ import { registerZLanguage } from "./zLanguage";
 
 declare global {
   interface Window { zStudio?: {
+    newFile: () => Promise<boolean>;
     openFile: () => Promise<{path:string;name:string;content:string}|null>;
-    saveFile: (payload:{path?:string;content:string}) => Promise<{path:string;name:string}|null>;
+    saveFile: (content:string) => Promise<{path:string;name:string}|null>;
   } }
 }
 const starter = `div...
@@ -22,7 +23,7 @@ const starter = `div...
   h1..
 
   button..
-    id: @startbtn.
+    id: startbtn.
     text: Get started.
     background: #7558ff.
     color: white.
@@ -37,9 +38,18 @@ export default function App() {
   const [consoleOpen,setConsoleOpen]=useState(true);
   const lines=useMemo(()=>tab.content.split("\n").length,[tab.content]);
   const handleEditorMount: OnMount = (_editor, monaco: typeof Monaco) => { registerZLanguage(monaco); };
-  async function openFile(){ const f=await window.zStudio?.openFile(); if(f){setTab(f);setDirty(false);setStatus("Opened "+f.name);} }
-  async function saveFile(){ const f=await window.zStudio?.saveFile({path:tab.path,content:tab.content}); if(f){setTab({...tab,...f});setDirty(false);setStatus("Saved "+f.name);} }
-  function newFile(){setTab({name:"untitled.z",content:""});setDirty(false);setStatus("New Z file");}
+  async function openFile(){
+    try { const f=await window.zStudio?.openFile(); if(f){setTab(f);setDirty(false);setStatus("Opened "+f.name);} }
+    catch (error) { setStatus("Open failed: "+(error instanceof Error ? error.message : "Unknown error")); }
+  }
+  async function saveFile(){
+    try { const f=await window.zStudio?.saveFile(tab.content); if(f){setTab({...tab,...f});setDirty(false);setStatus("Saved "+f.name);} }
+    catch (error) { setStatus("Save failed: "+(error instanceof Error ? error.message : "Unknown error")); }
+  }
+  async function newFile(){
+    try { await window.zStudio?.newFile(); setTab({name:"untitled.z",content:""});setDirty(false);setStatus("New Z file"); }
+    catch (error) { setStatus("New file failed: "+(error instanceof Error ? error.message : "Unknown error")); }
+  }
   return <div className="app-shell">
     <header className="topbar"><div className="brand"><div className="brand-mark">Z</div><div><b>Z Studio</b><small>LANGUAGE WORKSPACE</small></div></div>
       <div className="top-actions"><button onClick={newFile}><Plus size={15}/> New</button><button onClick={openFile}><FolderOpen size={15}/> Open</button><button className="primary" onClick={saveFile}><Save size={15}/> Save</button><span className="version">PREVIEW 0.1.0</span></div>
