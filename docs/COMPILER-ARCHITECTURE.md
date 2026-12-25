@@ -77,3 +77,30 @@ Host adapters are privileged integration boundaries. A future adapter must indep
 ## Verification
 
 The Node test suite covers semantic property resolution, invalid semantic values, project dependency loading, missing imports, secret-file rejection, symlink rejection (on platforms where the test can create symlinks), work/task/action/activity execution, trusted capability requirements, cancellation, concurrency limits, act-as role metadata, success-only act-changer navigation and adapter-error redaction.
+
+
+## Extended compiler, permissions and backend contracts (2026-12-25)
+
+### Typed expression validation
+
+`validateZExpression` type-checks a typed expression AST against a case-sensitive symbol environment. It checks literal types, unresolved references, unary numeric operations and numeric/string addition. It deliberately does not define source tokens, parse expressions from Z text, or authorize a new author-facing grammar. The next compiler step is to connect this validator only after the author approves the expression grammar and the parser can preserve exact source spans.
+
+### Project-wide linker
+
+`linkZProject` constructs stable page and page-scoped element symbols across every resolved file, validates that all collected page references exist, and returns source-located diagnostics. `compileZProject` now includes linker diagnostics before lowering behavior IR. This is an initial linker: cross-page element-reference syntax and module visibility rules are not invented.
+
+### Capability broker and permission lifecycle
+
+`ZCapabilityBroker` is a host-owned, deny-by-default broker. The host must register a typed handler before the capability can be requested. A grant is scoped to a project and capability, permission requests are reasoned and explicit, and revoke aborts in-flight calls in that scope. Grants are volatile; persistence and OS permission prompts must be implemented by a trusted platform permission adapter. The broker does not itself prove OS permission or provider authorization.
+
+### Runtime/platform abstraction
+
+`ZPlatformRegistry` and `ZPlatformSession` define explicit web/desktop/Android adapter contracts, lifecycle, navigation and native capability discovery. Missing platform adapters fail closed. Concrete Windows/macOS/Linux/Android adapters and OS permission implementations remain separate integration work.
+
+### Web export
+
+`exportZProjectWeb` emits one static HTML file per resolved page, escapes source text and applies a restrictive Content Security Policy with scripts disabled. This first exporter only maps a small allowlist of structural elements and static text. It does not execute behavior IR, perform a ZIP build, or emulate privileged capabilities; media source mapping, responsive layout fidelity, asset copying and navigation/runtime packaging remain unfinished.
+
+### Native Android backend
+
+`generateZAndroidProject` emits a Gradle Kotlin project using native Android Views and no WebView. It includes Gradle Kotlin DSL, Android manifest and a native page navigator. This is a scaffold backend, not full Z-to-Android translation: control properties, media, behavior IR, capability permission UI, Gradle wrapper, APK/AAB build, signing and real-device validation remain release gates. The generator never claims an APK exists.
