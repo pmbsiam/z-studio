@@ -576,6 +576,7 @@ test("Supabase adapter performs a bounded filtered select with publishable crede
   assert.equal(captured.init.method, "GET");
   assert.equal(captured.init.redirect, "error");
   assert.equal(captured.init.headers.apikey, "sb_publishable_test");
+  assert.equal(captured.init.headers.Authorization, undefined);
   assert.equal(new URL(captured.url).searchParams.get("active"), "eq.true");
   assert.equal(new URL(captured.url).searchParams.get("display_name"), 'eq."Siam"');
 });
