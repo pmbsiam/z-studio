@@ -210,3 +210,58 @@ Distinguish local tools, protocols, registries and hosted APIs. Require explicit
 - JSONPlaceholder is a mock/test API, not a production backend. OpenAI Gym is a machine-learning toolkit, not a hosted general-purpose API. Tesseract and browser automation libraries are local tools rather than automatically callable cloud services.
 - A provider is only marked available after documented API access, implementation, authorized sandbox/live tests, response validation, quota/error handling and secure credential lifecycle.
 - All automation, scraping, cybersecurity, payment, location, publishing and document workflows must obey law, provider terms, user consent, platform permissions and applicable safety controls.
+
+### Blockchain, Web3 & Crypto Infrastructure
+Alchemy; QuickNode; Moralis; Thirdweb; Etherscan API; BscScan API; Polygonscan API; Solscan API; OpenSea API; Rarible API; Uniswap API; 1inch API; MetaMask SDK; WalletConnect; Chainlink; The Graph; Tatum; BlockCypher.
+
+Wallet integrations must use documented wallet connection and signing flows, chain/network validation, transaction simulation where available, and explicit user approval. Never request or store seed phrases/private keys in Z Studio; do not imply a transaction is confirmed until verified from the network. Exchange, marketplace and token features remain subject to regional law and provider terms.
+
+### IoT, Smart Home & Hardware
+Arduino IoT Cloud API; Blynk API; ThingsBoard; Particle IoT; Home Assistant API; Philips Hue API; Tuya IoT Platform; MQTT brokers (HiveMQ, EMQX); Adafruit IO; ThingSpeak; Raspberry Pi Connect API.
+
+IoT support requires device provisioning, secure identity, TLS, MQTT/HTTP transport, topic and permission controls, firmware/device compatibility and explicit user authorization. Hardware access is available only where the device, network, OS and vendor account support it.
+
+### Gaming, Esports & Virtual Worlds
+Steam Web API; Epic Games Store API; Riot Games API (League of Legends, VALORANT); PUBG API; Clash of Clans API; Clash Royale API; Fortnite API; Roblox Open Cloud API; Minecraft (Mojang) API; Unity Cloud Services; Microsoft PlayFab; Photon Engine; Discord GameSDK; Speedrun.com API.
+
+Game APIs are frequently title-, region-, publisher- or partner-restricted. Respect game terms, anti-cheat protections, player privacy and rate limits. Do not automate gameplay or bypass anti-cheat systems.
+
+### Telecom, SMS, Number Lookup & Virtual Numbers
+Numverify; Veriphone; Telnyx; Bandwidth; Vonage Number Insight; ClickSend; Textlocal; BulkSMS; Gupshup; WATI API; AiSensy; Interakt; 360dialog; KrispCall API; OpenPhone API.
+
+SMS and calling require verified sender identities, consent, opt-out handling and country-specific telecom compliance. Number validation/lookup does not prove ownership. Virtual-number availability and provisioning depend on provider, country and regulatory checks.
+
+### Audio, Music Distribution & Podcasting
+MusicBrainz API; Discogs API; Genius API (lyrics); Musixmatch API; Shazam recognition (official/authorized access route, including any RapidAPI listing, must be verified); AudD; ACRCloud; Listen Notes; Podcast Index API; Spotify for Podcasters (formerly Anchor; verify available creator/API functions); Freesound API.
+
+Metadata access does not grant music, lyrics, recording or podcast redistribution rights. Lyrics and recognition services may have strict licensing, attribution, territory and commercial-use restrictions. Do not scrape or redistribute copyrighted audio without authorization.
+
+### Email, Marketing & Newsletter
+Mailchimp API; Kit (formerly ConvertKit) API; ActiveCampaign API; Klaviyo API; Constant Contact API; Campaign Monitor API; AWeber API; GetResponse API; beehiiv API; Customer.io; Iterable; Braze.
+
+Marketing integrations must enforce consent, unsubscribe/suppression lists, sender authentication, privacy requirements and provider anti-spam policies. Sending limits and features depend on account approval and plan.
+
+### HR, Jobs & Freelancing
+Indeed API; Glassdoor API; ZipRecruiter API; Adzuna API; Reed.co.uk API; Upwork API; Freelancer.com API; Fiverr Affiliate API; Workday API; BambooHR API; Greenhouse API.
+
+Job-board, freelancing and HR integrations may require partner or employer authorization. Respect candidate consent, employment-data privacy, platform terms and restrictions on automated applications or scraping.
+
+### Logistics, Shipping & Tracking
+DHL API; FedEx API; UPS API; USPS API; Shippo; EasyPost; AfterShip; 17TRACK API; Pathao Courier API; Steadfast Courier API; RedX API; Paperfly API.
+
+Shipping labels, rates, pickup requests and tracking events require carrier or aggregator credentials and supported merchant accounts. Bangladesh courier integrations must be verified with the respective provider for current API access, account eligibility and live test credentials.
+
+### Health, Fitness & Medical
+Fitbit Web API; Garmin Health API; Strava API; Apple HealthKit; Google Health Connect; MyFitnessPal API; Withings API; Oura API; PubMed / NCBI API; Infermedica API; BetterDoctor API.
+
+Health and fitness integrations require explicit, granular user consent and platform permissions. Treat health information as highly sensitive, minimize collection and retention, and never present wellness or research APIs as a diagnosis or substitute for a clinician. Apple HealthKit and Google Health Connect are native platform frameworks, not ordinary remote API-key services.
+
+### Miscellaneous, Fun & Utility APIs
+JokeAPI; Dad Jokes API; Advice Slip API; Quotable API; Bored API; Cat Facts API; Dog CEO API; Chuck Norris API; Numbers API; Fun Translations API; QR Server API; LinkPreview API; Microlink API; Clearbit (verify current product/API availability); FullContact API; Gravatar API.
+
+Free/public utility APIs may have uptime, attribution, rate-limit and commercial-use restrictions. Validate returned URLs and content before rendering or opening them.
+
+## Catalogue count and support status
+This catalogue is a list of integration targets, not a statement that every provider is already connected. The project must track provider-specific status as Planned, Researching, Approval required, Implementing, Sandbox verified, Live verified, Limited, or Deprecated / unavailable. Only sandbox/live verified integrations may be advertised as working.
+
+The platform-wide target remains: one reusable integration framework for compatible providers; native Android SDK bridges where officially supported; REST, GraphQL, WebSocket, OAuth/OIDC and webhook primitives; controlled browser automation on supported targets; secure file upload/download and streaming; and real authorized integration tests. Not every provider exposes every protocol or permits every feature.
