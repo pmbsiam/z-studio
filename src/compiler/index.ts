@@ -15,3 +15,4 @@ export { exportZProjectWeb } from "./backends/web";
 export type { ZWebExport } from "./backends/web";
 export { generateZAndroidProject } from "./backends/android";
 export type { ZAndroidProject } from "./backends/android";
+\nexport { ZCapabilityBroker } from "../runtime/capability-broker";\nexport type { ZCapabilityName,ZPermissionState,ZPermissionAdapter,ZCapabilityHandler } from "../runtime/capability-broker";\nexport { ZPlatformRegistry,ZPlatformSession } from "../runtime/platform";\nexport type { ZPlatformKind,ZPlatformAdapter } from "../runtime/platform";\n
