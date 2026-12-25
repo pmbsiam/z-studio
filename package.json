@@ -90,7 +90,8 @@
         }
       ],
       "artifactName": "Z-Studio-${version}-${arch}.${ext}",
-      "category": "Development"
+      "category": "Development",
+      "maintainer": "PMB SIAM <pmbsiam@outlook.com>"
     },
     "mac": {
       "target": [
