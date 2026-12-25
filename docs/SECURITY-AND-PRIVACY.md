@@ -44,6 +44,8 @@ The initial Z lexer/parser now adds source-located blocking diagnostics for:
 
 A Node built-in test suite covers these cases and case-sensitive IDs.
 
+The Windows CI workflow now runs `npm audit --audit-level=moderate`, type-checks and executes the parser tests. Dependabot is configured for weekly npm and GitHub Actions dependency updates. The build also scans generated text bundles and the packaged Electron ASAR for known credential patterns and rejects private environment/signing-key files. Opaque executable and resource binaries are not scanned by that text-pattern pass; the scan is heuristic and does not replace provider-specific secret scanning or independent release review.
+
 The first preview renderer now supports a restricted element/property allowlist. Display text is passed as React text children (never `dangerouslySetInnerHTML`), style values are validated before entering inline style objects, media URLs are limited to HTTPS without embedded credentials, and unsupported tags are shown as unsupported rather than dynamically interpreted. No Z-authored event code is executed by this preview yet.
 
 This is an initial parser/preview guard, not a complete secret scanner, file resolver, network policy engine, capability broker or artifact scanner. Those release gates remain mandatory. This is an initial parser-stage guard, not a complete secret scanner, file resolver, safe renderer, network policy engine or artifact scanner. Those release gates remain mandatory.
