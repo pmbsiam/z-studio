@@ -163,7 +163,7 @@ button..
 
 ## Current engineering status
 
-Z Studio now includes an initial source-located Z lexer/parser, structural AST, editor diagnostics, parser security checks and a restricted safe preview renderer. The supported grammar is documented in [docs/Z-LANGUAGE-GRAMMAR.md](docs/Z-LANGUAGE-GRAMMAR.md). This is not yet the complete Z compiler/runtime: Z-authored actions/events are not executed, and web export, Android/Kotlin export, project file loading and provider integrations remain unfinished.
+Z Studio now includes an initial source-located lexer/parser, semantic analysis, a secure multi-file project resolver, a navigable Explorer for resolved pages, and a typed behavior compiler lowering stage. The v0.1 behavior grammar lowers `work`, `task`, `action`, `activity`, `act as` and element-scoped `act changer` declarations into a bounded runtime IR. The safe preview dispatches click and touch events to that runtime. The full language, web export, Android/Kotlin export, richer project editing and real provider integrations remain unfinished.
 
 ## Development checks
 
@@ -186,4 +186,4 @@ The Windows CI additionally runs a moderate-or-higher dependency audit and scans
 - [Compiler architecture](docs/COMPILER-ARCHITECTURE.md)
 - [Structural grammar](docs/Z-LANGUAGE-GRAMMAR.md)
 
-The current compiler foundation includes source-located semantic diagnostics, a secure index.z multi-file resolver, and a bounded typed behavior runtime. The behavior runtime consumes internal TypeScript IR only; author-facing work, task, action, activity, act as and act changer grammar is still pending approval and compiler lowering. It is not yet wired to preview controls or real database/provider adapters.
+The current compiler foundation includes source-located semantic diagnostics, a secure `index.z` multi-file resolver, Explorer page switching/saving, a documented v0.1 behavior grammar, source-to-IR lowering, and preview click/touch dispatch. External API/database/device operations require explicitly registered trusted host adapters; no mock adapter or fake success path is included. Web/Kotlin export and full project editing are still in development.
