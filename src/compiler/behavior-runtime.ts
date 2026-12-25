@@ -142,7 +142,7 @@ export function createZBehaviorRuntime(
     tasks.set(task.name, Object.freeze({ name: task.name, action: task.action }));
   }
   for (const work of program.works) {
-    if (!work || typeof work.elementId !== "string" || !NAME.test(work.elementId) ||
+    if (!work || typeof work.elementId !== "string" || !NAME.test(work.elementId) || !elementIds.has(work.elementId) ||
         typeof work.task !== "string" || !tasks.has(work.task)) {
       throw new ZBehaviorConfigurationError("A work binding has an invalid element ID or unknown task.");
     }
