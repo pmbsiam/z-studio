@@ -32,3 +32,10 @@
 .auth-signout:disabled,.auth-dialog form button:disabled{opacity:.55;cursor:wait}
 .auth-message{padding:9px 11px;border-radius:6px;background:#242236;color:#d7d0ff;overflow-wrap:anywhere}
 .auth-footnote{display:block;margin-top:16px}
+
+.auth-divider{display:flex;align-items:center;gap:10px;color:#777c8d;font-size:9px;letter-spacing:1px;margin:16px 0 10px}
+.auth-divider:before,.auth-divider:after{content:"";height:1px;background:#343746;flex:1}
+.oauth-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.oauth-grid button{background:#20232d;color:#e0e2ec;border:1px solid #3a3e4d;border-radius:6px;padding:10px;cursor:pointer}
+.oauth-grid button:hover:not(:disabled){background:#2b2e3c;border-color:#7665c7}
+.oauth-grid button:disabled{opacity:.5;cursor:wait}
