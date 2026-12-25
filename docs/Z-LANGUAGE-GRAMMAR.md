@@ -72,7 +72,7 @@ div...
 - `@identifier` is not an alias for an element reference and is rejected in the supported `click`/`target` reference positions.
 - The restricted file reference form is `file:#name.`.
 - The file identifier cannot contain path separators, periods, drive prefixes, traversal sequences or other filesystem path syntax.
-- Actual project-root resolution, symlink protection and multi-file loading are not implemented by this parser yet.
+- The compiler project resolver loads reachable `.z` pages from the selected project root, enforces file-count/depth/size limits, rejects symlink pages and exact-case mismatches, and refuses `secrets.z` imports. It does not accept source-controlled filesystem paths.
 
 ## 6. Diagnostics currently emitted
 
@@ -88,10 +88,10 @@ div...
 | `Z2006` | Unclosed element |
 | `Z2007` | Possible hard-coded credential |
 | `Z2008` | Unknown element reference |\n| `Z2009` | Malformed element reference |
-| `Z2010` | Non-canonical `@` element reference |
+| `Z2010` | Non-canonical `@` element reference |\n| `Z3001` | Invalid semantic element ID |\n| `Z3002` | Duplicate semantic element ID |\n| `Z3003` | Invalid width/height value |\n| `Z3004` | Unsupported position value |\n| `Z3005` | Invalid page reference |\n| `Z3006` | Empty role/transition/error declaration |\n| `Z3007` | Element ID declared outside an element |\n| `Z3010` | Project import depth limit exceeded |\n| `Z3011` | Project file-count limit exceeded |\n| `Z3012` | Attempt to import secrets.z |\n| `Z3013` | Project page could not be resolved |\n| `Z4001` | Behavior runtime concurrency limit reached |\n| `Z4002` | Behavior runtime execution failed |
 
 Each diagnostic includes a file, line, column and offset. Credential diagnostics deliberately do not include the suspected secret value.
 
 ## 7. Explicitly not defined by this grammar
 
-This structural grammar does not yet define expressions, conditions, loops, variable declarations, data types, work/task/action/activity execution, event-handler syntax, API transport blocks, storage, component parameters, style inheritance, or platform capabilities. Those features must not be guessed from this subset. Unsupported syntax should produce a diagnostic rather than execute as JavaScript or HTML.
+This structural grammar does not yet define expressions, conditions, loops, variable declarations, data types, work/task/action/activity source syntax, event-handler syntax, API transport blocks, storage, component parameters, style inheritance, or platform capabilities. The initial behavior runtime is an internal typed execution API, not a new author-facing Z syntax; its program must be produced by a future approved compiler stage. Those features must not be guessed from this subset. Unsupported syntax should produce a diagnostic rather than execute as JavaScript or HTML.
