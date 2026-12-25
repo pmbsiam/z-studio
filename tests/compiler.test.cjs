@@ -607,3 +607,15 @@ test("Supabase adapter rejects redirects and non-success HTTP responses", async 
     new Response("forbidden", { status: 403 })
   ), /HTTP 403/);
 });
+
+
+test("behavior lowering preserves a valid Supabase capability payload as typed JSON input", () => {
+  const parsed = parseZSource('action: #dbFlow call capability supabaseQuery input {"operation":"select","table":"profiles","limit":10}.');
+  const lowered = lowerZBehavior(parsed.ast, analyzeZDocument(parsed.ast));
+  assert.equal(lowered.ok, true, JSON.stringify(lowered.diagnostics));
+  assert.deepEqual(lowered.program.actions[0].steps[0], {
+    kind: "call capability",
+    capability: "supabaseQuery",
+    input: { operation: "select", table: "profiles", limit: 10 }
+  });
+});
