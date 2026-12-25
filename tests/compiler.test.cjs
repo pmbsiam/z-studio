@@ -423,3 +423,24 @@ test("behavior runtime requires act-as element roles to exist in the symbol tabl
     roles: [{ targetId: "missingElement", description: "form collector" }]
   }, { navigate: () => undefined }), ZBehaviorConfigurationError);
 });
+
+test("semantic analysis compiles the approved act-as and act-changer declarations", () => {
+  const parsed = parseZSource(`div...
+  id: loginPage.
+  act as: input collector and database sender.
+  act changer: complete act as then load #home.z.
+div...`, "login.z");
+  const semantic = analyzeZDocument(parsed.ast);
+  assert.equal(semantic.diagnostics.length, 0);
+  assert.deepEqual(semantic.roles.map(item => item.description), ["input collector and database sender"]);
+  assert.equal(semantic.roles[0].targetId, "loginPage");
+  assert.deepEqual(semantic.pageTransitions.map(item => item.page), ["home"]);
+  assert.deepEqual(semantic.pageReferences.map(item => item.name), ["home"]);
+});
+
+test("semantic analysis rejects an unsupported or unsafe act-changer target", () => {
+  const parsed = parseZSource("act changer: complete act as then load #secrets.z.");
+  const semantic = analyzeZDocument(parsed.ast);
+  assert.ok(semantic.diagnostics.some(item => item.code === "Z3008"));
+  assert.equal(semantic.pageTransitions.length, 0);
+});
