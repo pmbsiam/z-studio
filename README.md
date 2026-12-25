@@ -186,4 +186,7 @@ The Windows CI additionally runs a moderate-or-higher dependency audit and scans
 - [Compiler architecture](docs/COMPILER-ARCHITECTURE.md)
 - [Structural grammar](docs/Z-LANGUAGE-GRAMMAR.md)
 
-The current compiler foundation includes source-located semantic diagnostics, a secure `index.z` multi-file resolver, Explorer page switching/saving, a documented v0.1 behavior grammar, source-to-IR lowering, and preview click/touch dispatch. External API/database/device operations require explicitly registered trusted host adapters; no mock adapter or fake success path is included. Web/Kotlin export and full project editing are still in development.
+The current compiler foundation includes source-located semantic diagnostics, a secure `index.z` multi-file resolver, Explorer page switching/saving, a documented v0.1 behavior grammar, source-to-IR lowering, and preview click/touch dispatch. The desktop shell now includes an OS-encrypted project `secrets.z` vault and a restricted, main-process Supabase PostgREST adapter (`supabaseQuery`) using publishable/anon credentials and optional user JWTs. It supports bounded select/insert/update/delete operations, rejects service-role credentials and relies on Supabase table grants and RLS. Clipboard write is also an explicitly registered capability. No mock adapter or fake success path is included. Supabase Auth/session management, Realtime, Storage, other providers, Web/Kotlin export and full project editing remain in development.
+
+- [Development roadmap](docs/DEVELOPMENT-ROADMAP.md)
+- [Security and privacy](docs/SECURITY-AND-PRIVACY.md)
