@@ -7,10 +7,10 @@
 - Browser permission prompts are denied by default until a reviewed capability broker exists.
 - Renderer IPC is restricted to the trusted main frame and configured application origin.
 - The preload exposes a narrow, frozen API; it does not expose raw IPC or Node APIs.
-- Open dialogs accept only `.z` files. Source reads and writes are limited to 2 MiB.
+- Open dialogs accept only `.z` files. Source reads and writes are limited to 2 MiB; symbolic links are rejected and the opened file identity is checked against the pre-open metadata.
 - Renderer-supplied filesystem paths are not accepted for save operations. The main process remembers only paths selected through native open/save dialogs.
 - Saves use a temporary sibling file followed by an atomic rename.
-- A restrictive Content Security Policy is applied to the renderer.
+- A restrictive Content Security Policy is applied to the renderer. Packaged builds restrict renderer connections to the application origin; localhost development connections are enabled only in development.
 - Local secret/environment files and signing-key formats are ignored by Git by default.
 
 ## Mandatory controls before compiler/runtime release
