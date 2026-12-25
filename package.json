@@ -24,8 +24,8 @@
     "@types/react": "^18.3.18",
     "@types/react-dom": "^18.3.5",
     "@vitejs/plugin-react": "^4.3.4",
-    "electron": "^33.2.1",
-    "electron-builder": "^25.1.8",
+    "electron": "^42.11.16",
+    "electron-builder": "^26.18.0",
     "electron-vite": "^3.0.0",
     "typescript": "^5.7.2",
     "vite": "^6.0.7"
@@ -55,5 +55,8 @@
     "portable": {
       "artifactName": "Z-Studio-${version}-${arch}-Portable.${ext}"
     }
+  },
+  "overrides": {
+    "dompurify": "^3.4.19"
   }
 }
