@@ -1,5 +1,5 @@
 import { app, BrowserWindow, dialog, ipcMain, session } from "electron";
-import { open, rename, rm, stat, writeFile } from "node:fs/promises";
+import { lstat, open, rename, rm, writeFile } from "node:fs/promises";
 import { basename, dirname, extname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -65,10 +65,13 @@ app.whenReady().then(() => {
   session.defaultSession.setPermissionRequestHandler((_webContents, _permission, callback) => callback(false));
   session.defaultSession.setPermissionCheckHandler(() => false);
   session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
+    const connectSources = app.isPackaged
+      ? "'self'"
+      : "'self' http://localhost:* ws://localhost:*";
     callback({ responseHeaders: {
       ...details.responseHeaders,
       "Content-Security-Policy": [
-        "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' http://localhost:* ws://localhost:*; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"
+        `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src ${connectSources}; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'`
       ]
     }});
   });
@@ -91,10 +94,16 @@ ipcMain.handle("z:open", async event => {
   if (picked.canceled || !picked.filePaths[0]) return null;
   const path = picked.filePaths[0];
   assertZFile(path);
-  const info = await stat(path);
-  if (!info.isFile() || info.size > MAX_SOURCE_BYTES) throw new Error("Selected file is not a regular Z source file or exceeds 2 MiB.");
+  const info = await lstat(path);
+  if (!info.isFile() || info.isSymbolicLink() || info.size > MAX_SOURCE_BYTES) {
+    throw new Error("Selected file must be a regular, non-symlink Z source file within 2 MiB.");
+  }
   const handle = await open(path, "r");
   try {
+    const openedInfo = await handle.stat();
+    if (!openedInfo.isFile() || openedInfo.dev !== info.dev || openedInfo.ino !== info.ino) {
+      throw new Error("Selected file changed during open; please select it again.");
+    }
     const buffer = Buffer.alloc(MAX_SOURCE_BYTES + 1);
     const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0);
     if (bytesRead > MAX_SOURCE_BYTES) throw new Error("Z source exceeds the 2 MiB safety limit.");
