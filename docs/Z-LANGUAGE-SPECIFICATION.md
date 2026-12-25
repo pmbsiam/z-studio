@@ -170,7 +170,9 @@ The form `@identifier` is not the canonical element-reference syntax and must no
 
 The draft prohibits hyphens (`-`) and underscores (`_`) in Z property/tag/identifier naming. Multi-word properties use spaces, for example `border radius`, `align items` and `font size`.
 
-The precise allowed character set for identifiers, case sensitivity, Unicode names and reserved words remains to be defined.
+**Author decision (2026-12-25):** Z identifiers are case-sensitive. Names that differ only by letter case are distinct identifiers; for example, `LoginBtn` and `loginbtn` are different IDs. The same exact spelling and case must be used when referencing an identifier.
+
+The precise allowed character set for identifiers, Unicode names and reserved words remains to be defined.
 
 ## 7. Project entry point and navigation
 
@@ -292,7 +294,7 @@ These are specification gaps, not permission to invent syntax. The author may de
 | ID | Open decision | Why it matters |
 |---|---|---|
 | ZSPEC-01 | **Resolved:** use `element:#id` as the canonical element-ID reference; `@id` is not an alias. | Decision recorded 2026-12-25. |
-| ZSPEC-02 | Are identifiers case-sensitive? Which characters are allowed? | Required for symbol resolution. |
+| ZSPEC-02 | **Partially resolved:** identifiers are case-sensitive; allowed characters, Unicode names and reserved words remain open. | Decision recorded 2026-12-25. |
 | ZSPEC-03 | **Resolved:** the first matching `tag..` occurrence opens; the next same-name, same-dot-count occurrence closes it, subject to valid nesting. | Decision recorded 2026-12-25. |
 | ZSPEC-04 | **Resolved:** indentation is optional and readability-only; dot count alone determines nesting. | Decision recorded 2026-12-25. |
 | ZSPEC-05 | What is the exact syntax for grid start/span, fixed/movable and scroll behavior? | Layout implementation cannot infer it. |
