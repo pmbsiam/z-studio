@@ -38,12 +38,12 @@ div...
   const result=generateZAndroidProject(project,"com.example.zsample");
   assert.ok(result.files.size>0,result.diagnostics.join("\\n"));
   const kotlin=result.files.get("app/src/main/java/com/example/zsample/MainActivity.kt");
-  assert.match(kotlin,/class MainActivity : Activity\\(\\)/);
-  assert.match(kotlin,/TextView\\(this\\)/);
-  assert.match(kotlin,/Button\\(this\\)/);
+  assert.match(kotlin,/class MainActivity : Activity\(\)/);
+  assert.match(kotlin,/TextView\(this\)/);
+  assert.match(kotlin,/Button\(this\)/);
   assert.match(kotlin,/setOnClickListener/);
   assert.match(kotlin,/runZTask_index/);
-  assert.match(kotlin,/showPage\\("home"\\)/);
+  assert.match(kotlin,/showPage\("home"\)/);
   assert.ok(result.files.has("gradlew"));
   assert.ok(result.files.has("gradlew.bat"));
   assert.ok(result.files.has("gradle/wrapper/gradle-wrapper.properties"));
