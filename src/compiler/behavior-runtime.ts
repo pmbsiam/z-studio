@@ -62,7 +62,9 @@ export function createZBehaviorRuntime(
   if (!Number.isInteger(maxConcurrent) || maxConcurrent < 1 || maxConcurrent > 32) throw new ZBehaviorConfigurationError("Invalid concurrency limit.");
   if (!adapters || typeof adapters.navigate !== "function") throw new ZBehaviorConfigurationError("A trusted navigation adapter is required.");
   if (!program || !Array.isArray(program.actions) || !Array.isArray(program.tasks) ||
-      !Array.isArray(program.works) || !Array.isArray(program.activities) ||\n      (program.roles !== undefined && !Array.isArray(program.roles)) ||\n      (program.transitions !== undefined && !Array.isArray(program.transitions))) {
+      !Array.isArray(program.works) || !Array.isArray(program.activities) ||
+      (program.roles !== undefined && !Array.isArray(program.roles)) ||
+      (program.transitions !== undefined && !Array.isArray(program.transitions))) {
     throw new ZBehaviorConfigurationError("Behavior program has an invalid structure.");
   }
 
