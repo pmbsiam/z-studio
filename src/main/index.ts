@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, session } from "electron";
+import { app, BrowserWindow, clipboard, dialog, ipcMain, session } from "electron";
 import { lstat, open, realpath, rename, rm, writeFile } from "node:fs/promises";
 import { basename, dirname, extname, join, relative, resolve, sep, isAbsolute } from "node:path";
 import { loadZProject } from "../compiler/node";
@@ -151,6 +151,74 @@ ipcMain.handle("z:save-project-file", async (event, payload: unknown) => {
   } catch (error) { await rm(temporaryPath, { force: true }).catch(() => undefined); throw error; }
   return { name: basename(target) };
 });
+ipcMain.handle("z:create-project-file", async (event, payload: unknown) => {
+  trustedFrame(event);
+  if (!payload || typeof payload !== "object" || !("name" in payload)) throw new Error("Invalid create-file request.");
+  const name = (payload as { name: unknown }).name;
+  if (typeof name !== "string" || !/^[A-Za-z][A-Za-z0-9]*$/.test(name) || name.toLowerCase() === "secrets" || name.toLowerCase() === "index") {
+    throw new Error("Choose a new page name; index and secrets are reserved.");
+  }
+  const project = projectDocuments.get(event.sender.id);
+  if (!project) throw new Error("Open a project before creating a page.");
+  const root = await realpath(project.root);
+  if (root !== project.root) throw new Error("Project root changed; reopen the project.");
+  const target = join(root, name + ".z");
+  try { await writeFile(target, "", { encoding: "utf8", flag: "wx", mode: 0o600 }); }
+  catch (error) { if ((error as NodeJS.ErrnoException).code === "EEXIST") throw new Error("A page with that name already exists."); throw error; }
+  project.files.set(name, target);
+  return { name: name + ".z", content: "" };
+});
+
+ipcMain.handle("z:rename-project-file", async (event, payload: unknown) => {
+  trustedFrame(event);
+  if (!payload || typeof payload !== "object" || !("from" in payload) || !("to" in payload)) throw new Error("Invalid rename request.");
+  const { from, to } = payload as { from: unknown; to: unknown };
+  const valid = (value: unknown): value is string => typeof value === "string" && /^[A-Za-z][A-Za-z0-9]*$/.test(value) && value.toLowerCase() !== "secrets" && value.toLowerCase() !== "index";
+  if (!valid(from) || !valid(to) || from === to) throw new Error("Invalid source or destination page name.");
+  const project = projectDocuments.get(event.sender.id);
+  const source = project?.files.get(from);
+  if (!project || !source) throw new Error("The source page is not in the loaded project.");
+  const root = await realpath(project.root);
+  if (root !== project.root || await realpath(dirname(source)) !== root) throw new Error("Project page is no longer inside the selected root.");
+  const info = await lstat(source);
+  if (!info.isFile() || info.isSymbolicLink()) throw new Error("Only regular project files can be renamed.");
+  const destination = join(root, to + ".z");
+  try { await lstat(destination); throw new Error("A page with that name already exists."); }
+  catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error; }
+  await rename(source, destination);
+  project.files.delete(from);
+  project.files.set(to, destination);
+  return { from: from + ".z", name: to + ".z" };
+});
+
+ipcMain.handle("z:delete-project-file", async (event, payload: unknown) => {
+  trustedFrame(event);
+  if (!payload || typeof payload !== "object" || !("name" in payload)) throw new Error("Invalid delete request.");
+  const name = (payload as { name: unknown }).name;
+  if (typeof name !== "string" || !/^[A-Za-z][A-Za-z0-9]*$/.test(name) || name.toLowerCase() === "secrets" || name.toLowerCase() === "index") {
+    throw new Error("The entry page and secrets file cannot be deleted here.");
+  }
+  const project = projectDocuments.get(event.sender.id);
+  const target = project?.files.get(name);
+  if (!project || !target) throw new Error("The page is not in the loaded project.");
+  const root = await realpath(project.root);
+  if (root !== project.root || await realpath(dirname(target)) !== root) throw new Error("Project page is no longer inside the selected root.");
+  const info = await lstat(target);
+  if (!info.isFile() || info.isSymbolicLink()) throw new Error("Only regular project files can be deleted.");
+  await rm(target);
+  project.files.delete(name);
+  return { name: name + ".z" };
+});
+
+ipcMain.handle("z:clipboard-write", (event, payload: unknown) => {
+  trustedFrame(event);
+  if (!payload || typeof payload !== "object" || !("text" in payload)) throw new Error("Invalid clipboard request.");
+  const value = (payload as { text: unknown }).text;
+  if (typeof value !== "string" || Buffer.byteLength(value, "utf8") > 100_000) throw new Error("Clipboard text must be a string no larger than 100 KiB.");
+  clipboard.writeText(value);
+  return { written: true };
+});
+
 ipcMain.handle("z:save", async (event, payload: unknown) => {
   trustedFrame(event);
   if (!payload || typeof payload !== "object" || !("content" in payload)) throw new Error("Invalid save request.");
