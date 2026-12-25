@@ -88,3 +88,16 @@ See [COMPILER-ARCHITECTURE.md](COMPILER-ARCHITECTURE.md) for exact contracts and
 - The project loader is not yet connected to a multi-file Explorer UI.
 - The v0.1 behavior grammar now lowers source to typed IR and preview click/touch events dispatch into the runtime. Remaining work: trusted adapters for selected platform capabilities, richer project-wide semantic linking, editor diagnostics for lowering positions, and broader behavior tests.
 - Full type system, expression analysis, data-flow analysis, database/API/OAuth adapters, device capability broker, Web ZIP backend and Android Kotlin/Gradle backend remain unfinished.
+
+
+## Encrypted secrets and first provider adapter update (2026-12-25)
+
+Implemented on `main`:
+- Project Secrets panel stores values in `secrets.z` using Electron's asynchronous OS-backed `safeStorage` APIs. The app refuses plaintext fallback; on Linux it rejects the `basic_text` backend. Secret values are never returned to the renderer.
+- The vault is project-root confined, rejects symlink/non-regular vault files, has per-value and total-size limits, writes atomically, and supports OS-key rotation.
+- The runtime now has a main-process `supabaseQuery` capability for bounded PostgREST `select`, `insert`, `update` and `delete`.
+- Supabase requests accept only HTTPS project origins on `*.supabase.co`, reject redirects, use publishable or legacy anon credentials, optionally use a user JWT, reject service-role/secret keys, validate identifiers and filters, and bound request/response sizes and duration.
+- Update/delete operations require explicit filters. Database authorization remains governed by Supabase table grants and RLS; no privileged key is supported.
+- Automated tests cover URL restrictions, query shaping, publishable-key headers, service-role rejection, mutation filters and provider errors.
+
+Still incomplete: real Supabase Auth login/session refresh, realtime subscriptions, Storage, Edge Functions, schema/migration management, broader provider adapters, OAuth flows, and live testing against a user-owned Supabase project. No live connection is claimed until credentials are configured and a provider request succeeds.
