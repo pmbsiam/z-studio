@@ -1,5 +1,8 @@
 import { contextBridge, ipcRenderer } from "electron";
-contextBridge.exposeInMainWorld("zStudio",{
-  openFile:()=>ipcRenderer.invoke("z:open"),
-  saveFile:(payload:{path?:string;content:string})=>ipcRenderer.invoke("z:save",payload)
-});
+type OpenedZFile = { path: string; name: string; content: string };
+type SavedZFile = { path: string; name: string };
+contextBridge.exposeInMainWorld("zStudio", Object.freeze({
+  newFile: (): Promise<boolean> => ipcRenderer.invoke("z:new"),
+  openFile: (): Promise<OpenedZFile | null> => ipcRenderer.invoke("z:open"),
+  saveFile: (content: string): Promise<SavedZFile | null> => ipcRenderer.invoke("z:save", { content })
+}));
