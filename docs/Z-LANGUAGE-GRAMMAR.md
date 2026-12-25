@@ -87,6 +87,7 @@ div...
 | `Z2006` | Unclosed element |
 | `Z2007` | Possible hard-coded credential |
 | `Z2008` | Unknown element reference |\n| `Z2009` | Malformed element reference |
+| `Z2010` | Non-canonical `@` element reference |
 
 Each diagnostic includes a file, line, column and offset. Credential diagnostics deliberately do not include the suspected secret value.
 
