@@ -4,7 +4,9 @@ import type * as Monaco from "monaco-editor";
 import { Activity, Braces, ChevronDown, Code2, FileCode2, FolderOpen, Plus, Save, Search, Settings2, Smartphone, Terminal } from "lucide-react";
 import { registerZLanguage } from "./zLanguage";
 import { parseZSource } from "../../compiler/parser";
-import { analyzeZDocument } from "../../compiler/semantic";\nimport { lowerZBehavior } from "../../compiler/behavior-lowering";\nimport { createZBehaviorRuntime } from "../../compiler/behavior-runtime";
+import { analyzeZDocument } from "../../compiler/semantic";
+import { lowerZBehavior } from "../../compiler/behavior-lowering";
+import { createZBehaviorRuntime } from "../../compiler/behavior-runtime";
 import { ZPreview } from "./ZPreview";
 
 declare global {
@@ -51,8 +53,24 @@ export default function App() {
     const parsed = parseZSource(tab.content, tab.name);
     const semantic = analyzeZDocument(parsed.ast);
     const diagnostics = [...parsed.diagnostics, ...semantic.diagnostics];
-    return { ...parsed, diagnostics, ok: parsed.ok && semantic.diagnostics.every(item => item.severity !== "error") };
+    return { ...parsed, semantic, diagnostics, ok: parsed.ok && semantic.diagnostics.every(item => item.severity !== "error") };
   }, [tab.content, tab.name]);
+  const lowering = useMemo(() => lowerZBehavior(compilation.ast, compilation.semantic, projectOpen ? Object.keys(projectFiles) : [tab.name.replace(/\\.z$/i, "")]), [compilation, projectOpen, projectFiles, tab.name]);
+  const behaviorRuntime = useMemo(() => {
+    if (!compilation.ok || !lowering.ok) return null;
+    try {
+      return createZBehaviorRuntime(lowering.program, {
+        navigate: page => {
+          const content = projectFiles[page];
+          if (content === undefined) throw new Error("Page is not loaded in the current project.");
+          setTab({ name: page + ".z", content });
+          setDirty(false);
+          setStatus("Navigated to " + page + ".z");
+        },
+        onStateChange: state => setStatus("Behavior state updated · " + Object.keys(state).length + " value(s)")
+      });
+    } catch { return null; }
+  }, [compilation.ok, lowering, projectFiles]);
   const handleEditorMount: OnMount = (editor, monaco: typeof Monaco) => {
     registerZLanguage(monaco);
     editorRef.current = editor;
