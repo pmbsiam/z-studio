@@ -1,0 +1,110 @@
+# Z Studio — Repository Audit (Step 1)
+
+Audit date: 2026-12-25  
+Repository: https://github.com/pmbsiam/z-studio  
+Branch inspected: `main`  
+Audited commit: `038a85a64d993ee4c3619320bced6d69e3d5336a`
+
+## 1. Executive result
+
+The repository is an early Electron + React + TypeScript desktop IDE scaffold. It is not yet a functioning Z language compiler, runtime, Android app builder or universal service-integration platform. The current desktop shell has basic editor and local `.z` file open/save behavior. The language coloring and preview are placeholders.
+
+## 2. What exists
+
+- Electron main process and isolated preload bridge.
+- React renderer with Monaco editor, basic New/Open/Save actions, output panel and a 9:16 preview placeholder.
+- Monaco token-highlighting registration for a small set of Z-looking tokens.
+- Windows GitHub Actions workflow.
+- Initial Z language rules/specification draft in the repository README.
+- Architecture, device capability, security, roadmap and service catalogue documents.
+- Service catalogue includes the requested provider categories; catalogue entries are targets, not implemented adapters.
+
+## 3. What is missing
+
+### Language toolchain
+- No lexer/token stream implementation.
+- No formal grammar or parser.
+- No AST or semantic analysis.
+- No compiler/intermediate representation or code generator.
+- No module/file resolver.
+- No executable Z runtime or standard library.
+- No real diagnostics pipeline, language server or debugger.
+- No golden tests proving the README examples parse and execute.
+
+### Preview and application targets
+- The live preview is explicitly a placeholder; it does not render Z source.
+- No HTML/CSS/JS export pipeline.
+- No native Android/Kotlin backend.
+- No Android Gradle project generator, APK/AAB build, signing or device install workflow.
+- No verified pixel-parity mechanism between web and Android output.
+
+### Integrations and device access
+- No universal HTTP/API transport or provider adapter runtime.
+- No OAuth/PKCE, token lifecycle, webhook verification, GraphQL or WebSocket integration layer.
+- No native Android SDK bridge.
+- No secure credential vault implementation.
+- No device capability broker or platform permission lifecycle.
+- No provider sandbox/live integration test suite.
+
+### Quality and release
+- No test script or test framework is declared in `package.json`.
+- No lint script/configuration is present in the audited tree.
+- No package lockfile is present in the audited tree; CI currently uses `npm install`.
+- No Android CI workflow.
+- No verified release artifact was found in this audit.
+
+## 4. CI status observed
+
+The latest Windows workflow run for the audited commit completed with:
+- Dependency installation: passed.
+- Type-check: passed.
+- Windows packaging step: failed.
+- Artifact upload: skipped.
+
+The job summary identifies the failing step as Windows packaging. The detailed step log was not available through the repository metadata response used for this audit, so the exact packaging error is **not yet diagnosed**. Do not guess its cause. The next CI task must retrieve the detailed log or reproduce the packaging step and record the actual error.
+
+## 5. Existing Z language specification status
+
+The README contains a Bengali Z language specification draft with confirmed author-defined rules and examples. It includes single-file `.z` authoring, web and Kotlin/Android output goals, layout rules, file navigation, API data exchange, error messages and device permission concepts.
+
+The README also contains unresolved questions and draft-level statements. Before implementing the compiler, the specification must be normalized into a versioned document that separates:
+- Confirmed rules written by the language author.
+- Clarifications needed to make rules deterministic.
+- Proposed features that are not yet approved.
+- Platform restrictions that the compiler/runtime must enforce.
+
+Do not borrow syntax from the earlier E or PPL language projects. Do not invent conditional syntax. Do not silently reinterpret Z examples.
+
+## 6. Immediate engineering priorities
+
+1. Diagnose and repair the Windows packaging failure; add a lockfile and reproducible CI install.
+2. Convert the current Z README draft into a structured, versioned specification while preserving the author's confirmed rules.
+3. Create a Z conformance test corpus from every approved example.
+4. Implement lexer and parser with AST and source-location diagnostics.
+5. Only after parser tests pass, implement semantic analysis and the first executable runtime path.
+6. Build the universal integration engine and native Android bridge on top of stable language/runtime contracts.
+7. Replace the placeholder preview with a renderer driven by the real compiler/runtime.
+8. Add Android packaging, device tests and provider-by-provider real integration tests.
+
+## 7. Audit acceptance criteria
+
+Step 1 is considered complete when the current repository state, missing subsystems, CI status and implementation order are documented. This report does not mark any compiler, runtime, provider integration or app build as complete.
+
+## 8. Truthful current status
+
+| Subsystem | Status |
+|---|---|
+| Electron desktop shell | Scaffold exists |
+| Monaco editor | Basic editor exists |
+| Z syntax highlighting | Basic token highlighting only |
+| Z lexer/parser/compiler | Not implemented |
+| Z runtime | Not implemented |
+| Live preview | Placeholder only |
+| Web export | Not implemented |
+| Android/Kotlin backend | Not implemented |
+| Universal Integration Engine | Design documented; implementation missing |
+| Provider adapters | Catalogue only; no verified adapters |
+| Device capability broker | Design documented; implementation missing |
+| Windows installer | Packaging step currently failing in CI |
+| Android APK/AAB | Not implemented |
+
