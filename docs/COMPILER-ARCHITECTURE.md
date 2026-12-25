@@ -83,7 +83,9 @@ The Node test suite covers semantic property resolution, invalid semantic values
 
 ### Typed expression validation
 
-`validateZExpression` type-checks a typed expression AST against a case-sensitive symbol environment. It checks literal types, unresolved references, unary numeric operations and numeric/string addition. It deliberately does not define source tokens, parse expressions from Z text, or authorize a new author-facing grammar. The next compiler step is to connect this validator only after the author approves the expression grammar and the parser can preserve exact source spans.
+`validateZExpression` type-checks a compiler-internal typed expression AST against a case-sensitive symbol environment. It supports primitive, nullable, list, map and record types; literals and symbol references; grouping; unary numeric/logical operations; arithmetic; text concatenation; equality and ordering comparisons; boolean operations; record member access; and typed collection indexing. It rejects unknown symbols, incompatible operands, implicit nullable unwrapping, invalid structural type metadata, cyclic/oversized expression trees and statically evident division/remainder by zero. Full inferred structural types are returned alongside a compatibility summary.
+
+**Important grammar boundary:** these are internal operation names and AST nodes, not approved Z source tokens or syntax. The ZSPEC-61 operator tokens, precedence table and expression grammar remain open. The checker does not parse expression text and is not yet wired to source properties; it must be connected only after the author approves the grammar and the parser can preserve exact source spans.
 
 ### Project-wide linker
 

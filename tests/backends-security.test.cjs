@@ -65,3 +65,92 @@ test("web and native Android backends refuse invalid projects and emit safe arti
     await fs.rm(root, { recursive: true, force: true });
   }
 });
+
+
+test("typed expression analysis covers logical, comparison, grouping and structural types", () => {
+  const env = new Map([
+    ["count", "number"],
+    ["title", "string"],
+    ["enabled", "boolean"],
+    ["profile", { kind: "record", fields: { displayName: { kind: "primitive", name: "string" } } }],
+    ["items", { kind: "list", element: { kind: "primitive", name: "number" } }],
+    ["maybeCount", { kind: "nullable", value: { kind: "primitive", name: "number" } }]
+  ]);
+  const expression = (node) => validateZExpression(node, env);
+  const numeric = expression({
+    kind: "binary", operator: "add",
+    left: { kind: "group", expression: { kind: "reference", name: "count", location: at }, location: at },
+    right: { kind: "literal", value: 2, location: at }, location: at
+  });
+  assert.equal(numeric.type, "number");
+  assert.equal(numeric.diagnostics.length, 0);
+
+  const comparison = expression({
+    kind: "binary", operator: "greaterThan",
+    left: { kind: "reference", name: "count", location: at },
+    right: { kind: "literal", value: 0, location: at }, location: at
+  });
+  assert.equal(comparison.type, "boolean");
+  assert.equal(comparison.diagnostics.length, 0);
+
+  const logical = expression({
+    kind: "binary", operator: "and",
+    left: { kind: "reference", name: "enabled", location: at },
+    right: { kind: "literal", value: true, location: at }, location: at
+  });
+  assert.equal(logical.type, "boolean");
+  assert.equal(logical.diagnostics.length, 0);
+
+  const member = expression({
+    kind: "member", target: { kind: "reference", name: "profile", location: at },
+    name: "displayName", location: at
+  });
+  assert.equal(member.type, "string");
+  assert.equal(member.diagnostics.length, 0);
+
+  const index = expression({
+    kind: "index", target: { kind: "reference", name: "items", location: at },
+    index: { kind: "literal", value: 0, location: at }, location: at
+  });
+  assert.equal(index.type, "number");
+  assert.equal(index.diagnostics.length, 0);
+
+  const nullable = expression({
+    kind: "binary", operator: "add",
+    left: { kind: "reference", name: "maybeCount", location: at },
+    right: { kind: "literal", value: 1, location: at }, location: at
+  });
+  assert.equal(nullable.type, "unknown");
+  assert.ok(nullable.diagnostics.some(d => d.code === "Z3205"));
+});
+
+test("typed expression analysis rejects division by zero, malformed cycles and unsafe member access", () => {
+  const env = new Map([["record", { kind: "record", fields: { name: { kind: "primitive", name: "string" } } }]]);
+  const division = validateZExpression({
+    kind: "binary", operator: "divide",
+    left: { kind: "literal", value: 10, location: at },
+    right: { kind: "literal", value: 0, location: at }, location: at
+  }, env);
+  assert.ok(division.diagnostics.some(d => d.code === "Z3214"));
+
+  const cyclic = { kind: "group", location: at };
+  cyclic.expression = cyclic;
+  const cycle = validateZExpression(cyclic, env);
+  assert.ok(cycle.diagnostics.some(d => d.code === "Z3211"));
+
+  const missing = validateZExpression({
+    kind: "member", target: { kind: "reference", name: "record", location: at },
+    name: "missingField", location: at
+  }, env);
+  assert.ok(missing.diagnostics.some(d => d.code === "Z3221"));
+});
+
+
+test("typed expression analysis validates supplied type metadata", () => {
+  const invalid = validateZExpression(
+    { kind: "reference", name: "bad", location: at },
+    new Map([["bad", { kind: "mystery", name: "anything" }]])
+  );
+  assert.equal(invalid.type, "unknown");
+  assert.ok(invalid.diagnostics.some(d => d.code === "Z3212"));
+});
