@@ -1,6 +1,8 @@
 import { useMemo, useState } from "react";
-import Editor from "@monaco-editor/react";
-import { Activity, Braces, ChevronDown, Code2, FileCode2, FolderOpen, Play, Plus, Save, Search, Settings2, Smartphone, Terminal } from "lucide-react";
+import Editor, { type OnMount } from "@monaco-editor/react";
+import type * as Monaco from "monaco-editor";
+import { Activity, Braces, ChevronDown, Code2, FileCode2, FolderOpen, Plus, Save, Search, Settings2, Smartphone, Terminal } from "lucide-react";
+import { registerZLanguage } from "./zLanguage";
 
 declare global {
   interface Window { zStudio?: {
@@ -34,6 +36,7 @@ export default function App() {
   const [status,setStatus]=useState("Ready");
   const [consoleOpen,setConsoleOpen]=useState(true);
   const lines=useMemo(()=>tab.content.split("\n").length,[tab.content]);
+  const handleEditorMount: OnMount = (_editor, monaco: typeof Monaco) => { registerZLanguage(monaco); };
   async function openFile(){ const f=await window.zStudio?.openFile(); if(f){setTab(f);setDirty(false);setStatus("Opened "+f.name);} }
   async function saveFile(){ const f=await window.zStudio?.saveFile({path:tab.path,content:tab.content}); if(f){setTab({...tab,...f});setDirty(false);setStatus("Saved "+f.name);} }
   function newFile(){setTab({name:"untitled.z",content:""});setDirty(false);setStatus("New Z file");}
@@ -48,8 +51,8 @@ export default function App() {
         <div className="outline"><span>OUTLINE</span><small>Structure appears here as Z parsing is added.</small></div>
       </aside>
       <section className="editor-area"><div className="tabbar"><div className="tab active"><FileCode2 size={14}/>{tab.name}{dirty&&<i>●</i>}<span className="close">×</span></div><div className="editor-tools"><span>UTF-8</span><span> Z</span></div></div>
-        <div className="editor-wrap"><Editor height="100%" language="plaintext" theme="vs-dark" value={tab.content} onChange={v=>{setTab({...tab,content:v??""});setDirty(true);}} options={{fontSize:14,fontFamily:"JetBrains Mono, Consolas, monospace",minimap:{enabled:true},padding:{top:18},lineNumbers:"on",scrollBeyondLastLine:false,wordWrap:"on",automaticLayout:true,tabSize:2,renderLineHighlight:"all"}} /></div>
-        <div className="console" style={{height:consoleOpen?170:32}}><div className="console-head"><div onClick={()=>setConsoleOpen(!consoleOpen)}><Terminal size={14}/> OUTPUT <span className="muted">PROBLEMS&nbsp;&nbsp; DEBUG CONSOLE</span></div><button onClick={()=>setConsoleOpen(!consoleOpen)}>{consoleOpen?"−":"+"}</button></div>{consoleOpen&&<div className="console-body"><p><span className="prompt">Z Studio</span> — {status}</p><p className="muted">Editor ready. Compiler integration is not available in this preview build yet.</p></div>}</div>
+        <div className="editor-wrap"><Editor height="100%" language="z-language" theme="z-studio-dark" beforeMount={registerZLanguage} onMount={handleEditorMount} value={tab.content} onChange={v=>{setTab({...tab,content:v??""});setDirty(true);}} options={{fontSize:14,fontFamily:"JetBrains Mono, Consolas, monospace",minimap:{enabled:true},padding:{top:18},lineNumbers:"on",scrollBeyondLastLine:false,wordWrap:"on",automaticLayout:true,tabSize:2,renderLineHighlight:"all"}} /></div>
+        <div className="console" style={{height:consoleOpen?170:32}}><div className="console-head"><div onClick={()=>setConsoleOpen(!consoleOpen)}><Terminal size={14}/> OUTPUT <span className="muted">PROBLEMS&nbsp;&nbsp; DEBUG CONSOLE</span></div><button onClick={()=>setConsoleOpen(!consoleOpen)}>{consoleOpen?"−":"+"}</button></div>{consoleOpen&&<div className="console-body"><p><span className="prompt">Z Studio</span> — {status}</p><p className="muted">Z editor ready. Full parser and native build pipeline are still in development.</p></div>}</div>
       </section>
       <aside className="preview"><div className="preview-head"><span><Smartphone size={14}/> LIVE PREVIEW</span><span className="preview-tag">9:16</span></div><div className="phone-frame"><div className="phone-screen"><div className="preview-placeholder"><div className="preview-icon"><Code2 size={25}/></div><b>Z UI Preview</b><p>Visual rendering will activate when the Z parser and renderer are implemented.</p></div></div></div><div className="preview-foot">MOBILE CANVAS · 9:16</div></aside>
     </main>

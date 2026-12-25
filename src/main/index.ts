@@ -1,17 +1,20 @@
 import { app, BrowserWindow, dialog, ipcMain } from "electron";
 import { readFile, writeFile } from "node:fs/promises";
-import { basename } from "node:path";
+import { basename, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { dirname } from "node:path";
 
+const here = dirname(fileURLToPath(import.meta.url));
 let win: BrowserWindow | null = null;
 function createWindow() {
   win = new BrowserWindow({
     width: 1440, height: 920, minWidth: 980, minHeight: 640,
     backgroundColor: "#101116",
     title: "Z Studio",
-    webPreferences: { preload: new URL("../preload/index.js", import.meta.url).pathname, contextIsolation: true, nodeIntegration: false }
+    webPreferences: { preload: join(here, "../preload/index.js"), contextIsolation: true, nodeIntegration: false }
   });
-  if (process.env.ELECTRON_RENDERER_URL) win.loadURL(process.env.ELECTRON_RENDERER_URL);
-  else win.loadFile("index.html");
+  if (process.env.ELECTRON_RENDERER_URL) void win.loadURL(process.env.ELECTRON_RENDERER_URL);
+  else void win.loadFile(join(here, "../renderer/index.html"));
 }
 app.whenReady().then(() => { createWindow(); app.on("activate", () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); }); });
 app.on("window-all-closed", () => { if (process.platform !== "darwin") app.quit(); });
