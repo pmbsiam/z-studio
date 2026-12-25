@@ -13,7 +13,7 @@ button..
 button..
 work: element:#goHome task:#openHome.
 task: #openHome action:#openHomeAction.
-action: #openHomeAction #goHome navigate #home.
+action: #openHomeAction navigate #home.
 activity: element:#goHome on click task:#openHome.
 `;
 const home=`text..

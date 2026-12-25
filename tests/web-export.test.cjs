@@ -14,7 +14,7 @@ image..
 image..
 work: element:#goHome task:#openHome.
 task: #openHome action:#openHomeAction.
-action: #openHomeAction #goHome navigate #home.
+action: #openHomeAction navigate #home.
 activity: element:#goHome on click task:#openHome.
 `;
 const home=`text..
@@ -34,6 +34,6 @@ test("capability-dependent behavior is refused instead of faked",async()=>{const
 button..
 work: element:#read task:#load.
 task: #load action:#loadAction.
-action: #loadAction #read call capability databaseRead input {"id":"1"}.
+action: #loadAction call capability databaseRead input {"id":"1"}.
 activity: element:#read on click task:#load.
 `);const result=await exportZProjectWebFromDirectory(root);assert.equal(result.ok,false);assert.ok(result.diagnostics.some(x=>x.includes("ZWEB2001")));}finally{await fs.rm(root,{recursive:true,force:true});}});
