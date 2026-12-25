@@ -16,6 +16,6 @@ export type { ZProjectResult, ZResolvedFile } from "./project-resolver";
 export { createZBehaviorRuntime, ZBehaviorConfigurationError } from "./behavior-runtime";
 export type {
   ZTrigger, ZBehaviorStep, ZActionDefinition, ZTaskDefinition,
-  ZWorkBinding, ZActivityDefinition, ZBehaviorProgram, ZBehaviorResult,
+  ZWorkBinding, ZRoleDefinition, ZActChangerDefinition, ZActivityDefinition, ZBehaviorProgram, ZBehaviorResult,
   ZBehaviorAdapters, ZRuntimeOptions
 } from "./behavior-runtime";
