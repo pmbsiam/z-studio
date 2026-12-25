@@ -497,7 +497,8 @@ ipcMain.handle("z:supabase-auth-oauth", async (event, payload: unknown) => {
 ipcMain.handle("z:supabase-auth-state", async event => {
   trustedFrame(event);
   const { project, root } = await getProjectForSecrets(event);
-  if (queuedAuthCallback) { const queued = queuedAuthCallback; queuedAuthCallback = null; try { notifyAuthCallback(await completeSupabaseAuthCallback(root, queued)); } catch (error) { notifyAuthCallback({ ok: false, message: error instanceof Error ? error.message : "Supabase callback failed." }); } }\n  return publicAuthState(await loadSavedSupabaseSession(root, await readProjectSecrets(project)));
+  if (queuedAuthCallback) { const queued = queuedAuthCallback; queuedAuthCallback = null; try { notifyAuthCallback(await completeSupabaseAuthCallback(root, queued)); } catch (error) { notifyAuthCallback({ ok: false, message: error instanceof Error ? error.message : "Supabase callback failed." }); } }
+  return publicAuthState(await loadSavedSupabaseSession(root, await readProjectSecrets(project)));
 });
 ipcMain.handle("z:supabase-auth-sign-in", async (event, payload: unknown) => {
   trustedFrame(event);
