@@ -70,7 +70,7 @@ Host adapters are privileged integration boundaries. A future adapter must indep
 
 - No author-facing grammar has been approved for work/task/action/activity blocks; do not write or document the internal TypeScript IR as Z source syntax.
 - The editor does not yet load a whole project into a navigable multi-file workspace.
-- Runtime IR is not yet generated from parsed Z source and is not wired to rendered preview controls.
+- The `behavior-lowering.ts` stage lowers the v0.1 `work`/`task`/`action`/`activity` declarations into the typed `ZBehaviorProgram` IR. The live preview dispatches click and touch events into the runtime. Navigation steps are included in static dependency resolution. The preview has no external capability adapters by default; a `call capability` step fails closed until a trusted host adapter is explicitly registered.
 - No real database, authentication provider, network integration, browser export backend or Kotlin/Gradle Android backend is implemented by these modules.
 - No production security certification is implied.
 
