@@ -1,7 +1,7 @@
 import React from "react";
 import type { ZDocument, ZElement } from "../../compiler";
 
-const TAGS: Record<string, keyof React.JSX.IntrinsicElements> = {
+const TAGS: Record<string, string> = {
   div: "div",
   button: "button",
   h1: "h1",
@@ -141,8 +141,7 @@ function renderElement(element: ZElement, key: string): React.ReactNode {
   const common = {
     key,
     id: id && /^[A-Za-z][A-Za-z0-9]*$/.test(id) ? id : undefined,
-    style: styleFor(element),
-    children: text ? text : undefined
+    style: styleFor(element)
   };
 
   if (tag === "img") return <img {...common} src={src} alt={alt ?? ""} />;
