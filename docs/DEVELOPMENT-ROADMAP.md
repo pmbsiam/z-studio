@@ -63,7 +63,7 @@ The following implementation slices are now present in `main`:
 - Project-root resolver with traversal/symlink tests and multi-file `index.z` loading.
 - Complete secret scanner and artifact scan across every release format; independent security review.
 - Reproducible dependency lockfile and clean dependency audit.
-- General network/integration engine, OAuth/webhooks/GraphQL/WebSocket, additional provider adapters, Supabase Auth/Realtime/Storage and provider-specific live tests. The OS-encrypted project vault and restricted Supabase PostgREST adapter are implemented, but not the complete provider suite.
+- General network/integration engine, OAuth/webhooks/GraphQL/WebSocket, additional provider adapters, OAuth/PKCE provider login, MFA, recovery/change-password flows, Realtime/Storage, and provider-specific live tests. Email/password Supabase Auth sign-up/sign-in, encrypted refresh-token persistence, demand-driven token refresh, local sign-out, and the restricted PostgREST adapter are implemented; no live provider account has been verified.
 - Device capability broker and Android permission lifecycle.
 - Web ZIP backend and native Kotlin/Gradle Android project/APK/AAB backend.
 - Real-device testing, debugger/profiler, clean-machine installer testing and release signing.
@@ -101,3 +101,10 @@ Implemented on `main`:
 - Automated tests cover URL restrictions, query shaping, publishable-key headers, service-role rejection, mutation filters and provider errors.
 
 Still incomplete: real Supabase Auth login/session refresh, realtime subscriptions, Storage, Edge Functions, schema/migration management, broader provider adapters, OAuth flows, and live testing against a user-owned Supabase project. No live connection is claimed until credentials are configured and a provider request succeeds.
+
+
+## Supabase Auth implementation update (2026-12-25)
+
+The desktop main process now provides email/password sign-up and sign-in, handles email-confirmation-required responses, persists access/refresh tokens only inside the OS-encrypted project vault, refreshes near-expiry sessions before Auth-state reads and database calls, and signs out with the local session scope. The renderer receives only minimal account metadata and never receives access or refresh tokens. PostgREST calls automatically use the saved authenticated user's access token so Supabase RLS can apply the user's policies.
+
+Automated tests exercise sign-in, confirmation-required signup, refresh-token rotation, local sign-out, malformed credentials and privileged-key rejection with mocked HTTP responses. These tests verify request shaping and local behavior only; they do not prove connectivity to a user-owned Supabase project. OAuth/PKCE, MFA, recovery/change-password, Realtime and Storage remain future work.
