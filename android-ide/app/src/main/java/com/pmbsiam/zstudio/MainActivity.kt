@@ -604,16 +604,7 @@ private fun ZStudioApp() {
             },
             confirmButton = {
                 TextButton(onClick = {
-                    if (createMode) createProject(dialogValue)
-                    else if (dialogValue.isNotBlank()) {
-                        val newName = dialogValue
-                        val old = currentProject
-                        if (newName.matches(Regex("[A-Za-z0-9_-]{1,48}")) && !File(projectsRoot, newName).exists()) {
-                            File(projectsRoot, old).renameTo(File(projectsRoot, newName))
-                            projectNames = listProjectNames(projectsRoot)
-                            currentProject = newName
-                        }
-                    }
+                    if (dialogValue.isNotBlank()) createProject(dialogValue)
                     showProjectDialog = false
                     dialogValue = ""
                     screen = "Editor"
