@@ -108,3 +108,18 @@ Step 1 is considered complete when the current repository state, missing subsyst
 | Windows installer | Packaging step currently failing in CI |
 | Android APK/AAB | Not implemented |
 
+
+
+## 9. Security hardening follow-up (2026-12-25)
+
+The desktop shell received source-level hardening:
+- sandboxed, context-isolated renderer with Node integration disabled;
+- denied new windows, cross-document navigation, webviews and browser permission requests;
+- restrictive renderer Content Security Policy;
+- trusted-main-frame and trusted-origin checks for IPC;
+- narrow preload API without raw IPC exposure;
+- `.z`-only native file selection, 2 MiB source-size ceiling and main-process-owned save paths;
+- atomic save replacement;
+- Git ignore rules for local secret/environment files and signing-key files.
+
+These changes have not yet been validated by a local build, automated security tests, Windows package execution or independent review. The compiler, runtime, preview, export and provider integrations remain unimplemented. Do not mark the repository or product fully secure/green until the release gates in `docs/SECURITY-AND-PRIVACY.md` pass.
