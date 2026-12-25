@@ -63,7 +63,7 @@ The following implementation slices are now present in `main`:
 - Project-root resolver with traversal/symlink tests and multi-file `index.z` loading.
 - Complete secret scanner and artifact scan across every release format; independent security review.
 - Reproducible dependency lockfile and clean dependency audit.
-- Network/integration engine, OAuth/webhooks/GraphQL/WebSocket, provider-specific tests and secure credential vault.
+- General network/integration engine, OAuth/webhooks/GraphQL/WebSocket, additional provider adapters, Supabase Auth/Realtime/Storage and provider-specific live tests. The OS-encrypted project vault and restricted Supabase PostgREST adapter are implemented, but not the complete provider suite.
 - Device capability broker and Android permission lifecycle.
 - Web ZIP backend and native Kotlin/Gradle Android project/APK/AAB backend.
 - Real-device testing, debugger/profiler, clean-machine installer testing and release signing.
@@ -86,7 +86,7 @@ See [COMPILER-ARCHITECTURE.md](COMPILER-ARCHITECTURE.md) for exact contracts and
 ### Still not complete
 - The behavior source grammar is not yet approved; internal TypeScript IR is not Z source syntax.
 - The project loader is not yet connected to a multi-file Explorer UI.
-- The v0.1 behavior grammar now lowers source to typed IR and preview click/touch events dispatch into the runtime. Remaining work: trusted adapters for selected platform capabilities, richer project-wide semantic linking, editor diagnostics for lowering positions, and broader behavior tests.
+- The v0.1 behavior grammar now lowers source to typed IR and preview click/touch events dispatch into the runtime. Explorer file operations, an OS-encrypted secrets vault and a restricted Supabase PostgREST capability are now implemented. Remaining work: additional trusted adapters, richer project-wide semantic linking, editor diagnostics for lowering positions, Auth/session lifecycle, and broader behavior tests.
 - Full type system, expression analysis, data-flow analysis, database/API/OAuth adapters, device capability broker, Web ZIP backend and Android Kotlin/Gradle backend remain unfinished.
 
 
