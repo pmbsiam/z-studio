@@ -35,13 +35,18 @@ This Android application is the Z Studio IDE itself, separate from the Z-to-Andr
 - SDK Manager with grouped Termux package installation (core developer tools, JDK/Gradle, Android platform tools)
 - Integrated Android app-process shell with project-root initial working directory
 - Termux RUN_COMMAND hand-off for an interactive NetHunter shell and a guided Rootless installer command
-- Termux RUN_COMMAND hand-off for an interactive NetHunter shell and a guided Rootless installer command
 - Official Kali NetHunter Rootless setup guide
 
 ## Current limitations
-This first Android IDE release is a mobile editor MVP, not yet a complete port of the desktop IDE.
-The Android app now includes its own Kotlin Z parser, semantic/project linker and typed behavior lowerer. It is a native mobile compiler implementation for the documented syntax subset; it is not yet feature-identical with every TypeScript desktop compiler/backend rule.
-The preview renderer handles the compiled visual subset and dispatches supported click-bound behaviors. The integrated shell runs Android's restricted app process environment; it is not Kali Linux. Kali rootless requires a separate Termux/PRoot rootfs installation using the official NetHunter Rootless process. This app can open Termux and the official guide, but does not bundle the Kali rootfs or claim to provide a full Kali distribution. Z behavior execution, full project-wide compiler/linker, Supabase/auth, encrypted secrets.z, capability integrations, the full asset pipeline, debugger/runtime stepping, and Android-side native multi-platform packaging are not yet implemented in this mobile app.
+This is a native Android mobile IDE MVP, not yet a feature-identical port of the desktop IDE.
+
+- The Kotlin compiler implements the documented mobile subset with project linking, semantic checks, behavior lowering and bounded runtime execution. It is not yet equivalent to every TypeScript desktop compiler rule.
+- The preview compiles and renders the supported visual subset live, and dispatches click and pointer-touch activities. The debugger shows diagnostics, runtime state and an execution trace; breakpoints and instruction-by-instruction stepping are not implemented.
+- The mobile SDK Manager installs Termux package groups. It does not install the full Android SDK, emulator or Windows/macOS toolchains.
+- Web, Android Kotlin, Windows, Linux and macOS exports from this mobile app are source bundles. Desktop installers and Android APKs are not built locally by this mobile package manager.
+- Plugin ZIPs are declarative manifests only; arbitrary plugin code is never executed. Current trusted API providers are bounded HTTPS `apiGet` and JSON `apiRequest` operations using encrypted Android Keystore tokens.
+- The integrated shell runs with Android app-process permissions and starts in the project directory; it is not a filesystem jail or Kali Linux. Kali NetHunter Rootless requires a separate Termux/PRoot root filesystem and is launched through Termux.
+
 
 ## Build
 Use JDK 17, Android SDK platform 35/build-tools 35.0.0, and Gradle 8.9:

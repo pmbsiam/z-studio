@@ -170,12 +170,13 @@ private fun completionsFor(text: String, cursor: Int): List<String> {
     val before = text.substring(0, cursor.coerceIn(0, text.length))
     val current = before.substringAfterLast('\n')
     val candidates = listOf(
+        "div...", "container...", "button..", "text..", "h1..", "h2..", "input..", "image..", "video..", "audio..",
         "background: ", "color: ", "width: ", "height: ", "position: ", "time: ",
         "act as: ", "act changer: ", "work: ", "task: ", "action: ", "activity: ",
         "receiving data: ", "sending data: ", "element:#", "file:#"
     )
     val prefix = current.trimStart()
-    if (prefix.isEmpty()) return emptyList()
+    if (prefix.isEmpty()) return candidates.take(8)
     return candidates.filter { it.startsWith(prefix, ignoreCase = true) }.take(5)
 }
 
@@ -604,6 +605,32 @@ private fun ZStudioApp() {
                 }
             }
         }
+        fun dispatchPreviewActivity(elementId: String, trigger: String) {
+            val runtime = mobileRuntime
+            if (runtime == null) {
+                runtimeMessage = "Compile the project and check the activity binding first."
+                return
+            }
+            scope.launch {
+                val result = runtime.dispatch(
+                    elementId = elementId,
+                    trigger = trigger,
+                    onNavigate = { target ->
+                        val targetFile = liveProject.pages[target]?.file
+                        if (targetFile != null && files.containsKey(targetFile)) {
+                            selectedFile = targetFile
+                            editorValue = TextFieldValue(highlightZ(files[targetFile].orEmpty()))
+                            screen = "Preview"
+                            true
+                        } else false
+                    },
+                    onStateChange = { next -> runtimeState = next }
+                )
+                runtimeEvents = result.events
+                runtimeMessage = result.message
+                status = result.message
+            }
+        }
 
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when (screen) {
@@ -647,32 +674,19 @@ private fun ZStudioApp() {
                     runtimeState = runtimeState,
                     runtimeEvents = runtimeEvents,
                     runtimeMessage = runtimeMessage,
-                    onElementClick = { elementId ->
-                        val runtime = mobileRuntime
-                        if (runtime == null) {
-                            runtimeMessage = "Compile the project and check the activity binding first."
-                        } else scope.launch {
-                            val result = runtime.dispatch(
-                                elementId = elementId,
-                                trigger = "click",
-                                onNavigate = { target ->
-                                    val targetFile = liveProject.pages[target]?.file
-                                    if (targetFile != null && files.containsKey(targetFile)) {
-                                        selectedFile = targetFile
-                                        editorValue = TextFieldValue(highlightZ(files[targetFile].orEmpty()))
-                                        screen = "Preview"
-                                        true
-                                    } else false
-                                },
-                                onStateChange = { next -> runtimeState = next }
-                            )
-                            runtimeEvents = result.events
-                            runtimeMessage = result.message
-                            status = result.message
-                        }
+                    onElementClick = { elementId -> dispatchPreviewActivity(elementId, "click") },
+                    onElementTouch = { elementId -> dispatchPreviewActivity(elementId, "pointer touch") }
+                )
+                "Debugger" -> DebuggerScreen(
+                    liveProject, activePageName, runtimeMessage, runtimeState, runtimeEvents,
+                    onReset = {
+                        mobileRuntime?.reset()
+                        runtimeState = emptyMap()
+                        runtimeEvents = emptyList()
+                        runtimeMessage = "Runtime state reset."
+                        status = "Runtime reset"
                     }
                 )
-                "Debugger" -> DebuggerScreen(liveProject, activePageName, runtimeMessage, runtimeState, runtimeEvents)
                 "Tools" -> ZToolsScreen(
                     context = context,
                     project = liveProject,
@@ -831,7 +845,21 @@ private fun CodeEditor(value: TextFieldValue, onValueChange: (TextFieldValue) ->
             }
             BasicTextField(
                 value = value,
-                onValueChange = onValueChange,
+                onValueChange = { next ->
+                    val insertedNewline = next.text.length == value.text.length + 1 &&
+                        next.selection.start > 0 && next.text.getOrNull(next.selection.start - 1) == '\n'
+                    if (insertedNewline) {
+                        val beforeCursor = next.text.substring(0, next.selection.start - 1)
+                        val previousLine = beforeCursor.substringAfterLast('\n')
+                        val baseIndent = previousLine.takeWhile { it == ' ' || it == '\t' }
+                        val opensElement = Regex("^[A-Za-z][A-Za-z0-9]*\\.+$").matches(previousLine.trim())
+                        val indent = baseIndent + if (opensElement) "  " else ""
+                        val updated = next.text.substring(0, next.selection.start) + indent +
+                            next.text.substring(next.selection.start)
+                        val cursor = next.selection.start + indent.length
+                        onValueChange(TextFieldValue(highlightZ(updated), androidx.compose.ui.text.TextRange(cursor)))
+                    } else onValueChange(next)
+                },
                 modifier = Modifier.fillMaxSize().padding(end = 10.dp),
                 textStyle = TextStyle(color = TextMain, fontSize = 13.sp, lineHeight = 22.sp, fontFamily = FontFamily.Monospace),
                 cursorBrush = androidx.compose.ui.graphics.SolidColor(Accent),
@@ -1075,7 +1103,8 @@ private fun PreviewScreen(
     runtimeState: Map<String, String>,
     runtimeEvents: List<ZRuntimeEvent>,
     runtimeMessage: String,
-    onElementClick: (String) -> Unit
+    onElementClick: (String) -> Unit,
+    onElementTouch: (String) -> Unit
 ) {
     Column(Modifier.fillMaxSize().padding(14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1088,7 +1117,7 @@ private fun PreviewScreen(
         Spacer(Modifier.height(10.dp))
         Surface(color = Color(0xFF090B10), shape = RoundedCornerShape(20.dp), modifier = Modifier.weight(1f).fillMaxWidth()) {
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp)) {
-                roots.forEach { PreviewNode(it, onElementClick) }
+                roots.forEach { PreviewNode(it, onElementClick, onElementTouch) }
                 if (roots.isEmpty()) Text("No compiled elements. Check the current page.", color = TextMuted, modifier = Modifier.padding(14.dp))
             }
         }
@@ -1104,7 +1133,7 @@ private fun PreviewScreen(
 }
 
 @Composable
-private fun PreviewNode(node: ZMobileElement, onElementClick: (String) -> Unit) {
+private fun PreviewNode(node: ZMobileElement, onElementClick: (String) -> Unit, onElementTouch: (String) -> Unit) {
     val tag = node.name.lowercase()
     val text = node.property("text") ?: node.property("placeholder") ?: ""
     val id = node.property("id")
@@ -1117,10 +1146,11 @@ private fun PreviewNode(node: ZMobileElement, onElementClick: (String) -> Unit) 
         isText -> Text(text.ifBlank { tag }, color = fg,
             fontSize = (node.property("font size")?.filter { it.isDigit() }?.toIntOrNull() ?: if (tag == "h1") 23 else 14).coerceIn(10, 32).sp,
             fontWeight = if (tag.startsWith("h")) FontWeight.Bold else FontWeight.Normal,
-            modifier = Modifier.fillMaxWidth().padding(padding.dp))
-        tag == "button" -> Button(onClick = { id?.let(onElementClick) }, modifier = Modifier.fillMaxWidth().padding(padding.dp), shape = RoundedCornerShape(radius.dp)) {
-            Text(text.ifBlank { "Button" }, color = fg)
-        }
+            modifier = Modifier.fillMaxWidth().padding(padding.dp).clickable { id?.let(onElementTouch) })
+        tag == "button" -> Button(
+            onClick = { id?.let { onElementClick(it); onElementTouch(it) } },
+            modifier = Modifier.fillMaxWidth().padding(padding.dp), shape = RoundedCornerShape(radius.dp)
+        ) { Text(text.ifBlank { "Button" }, color = fg) }
         tag == "input" -> OutlinedTextField(
             value = "",
             onValueChange = {},
@@ -1135,7 +1165,7 @@ private fun PreviewNode(node: ZMobileElement, onElementClick: (String) -> Unit) 
         else -> Column(Modifier.fillMaxWidth().padding(vertical = 3.dp).background(bg, RoundedCornerShape(radius.dp))
             .border(1.dp, Color(0x223D4960), RoundedCornerShape(radius.dp)).padding(padding.dp)) {
             if (text.isNotBlank()) Text(text, color = fg, fontSize = 13.sp)
-            node.children.forEach { PreviewNode(it, onElementClick) }
+            node.children.forEach { PreviewNode(it, onElementClick, onElementTouch) }
         }
     }
 }
@@ -1146,11 +1176,17 @@ private fun DebuggerScreen(
     page: String,
     message: String,
     state: Map<String, String>,
-    events: List<ZRuntimeEvent>
+    events: List<ZRuntimeEvent>,
+    onReset: () -> Unit
 ) {
     Column(Modifier.fillMaxSize().padding(14.dp).verticalScroll(rememberScrollState())) {
-        Text("Z Debugger", color = TextMain, fontSize = 19.sp, fontWeight = FontWeight.Bold)
-        Text("Project: " + project.pages.size + " pages • Active: " + page, color = TextMuted, fontSize = 11.sp)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Z Debugger", color = TextMain, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                Text("Project: " + project.pages.size + " pages • Active: " + page, color = TextMuted, fontSize = 11.sp)
+            }
+            OutlinedButton(onClick = onReset) { Text("Reset runtime") }
+        }
         Spacer(Modifier.height(10.dp))
         Surface(color = if (project.ok) Color(0xFF123126) else Color(0xFF321C27), shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(11.dp)) {

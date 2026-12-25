@@ -150,7 +150,7 @@ fun ZToolsScreen(
             }
             else -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = 10.dp)) {
                 Text("HTTPS API profiles", color = Color(0xFFF1F2FA), fontWeight = FontWeight.SemiBold)
-                Text("API tokens are encrypted with Android Keystore. HTTPS requests are limited to public DNS hosts, same-origin paths, bounded JSON bodies and responses, with redirects disabled.",
+                Text("API tokens are encrypted with Android Keystore. HTTPS requests are limited to public DNS hosts and same-origin paths. Leaving the token field blank when saving a profile removes its stored token.",
                     color = Color(0xFF929AAF), fontSize = 10.sp)
                 OutlinedTextField(value = apiName, onValueChange = { apiName = it }, singleLine = true,
                     label = { Text("Profile name") }, modifier = Modifier.fillMaxWidth())
