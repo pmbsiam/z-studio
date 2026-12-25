@@ -6,6 +6,7 @@ const { loadZProject } = require("../.test-dist/compiler/project-resolver.js");
 const { createZBehaviorRuntime, ZBehaviorConfigurationError } = require("../.test-dist/compiler/behavior-runtime.js");
 const { lowerZBehavior } = require("../.test-dist/compiler/behavior-lowering.js");
 const { executeSupabaseQuery, validateSupabaseProjectUrl } = require("../.test-dist/main/supabase-rest.js");
+const { executeSupabaseAuth } = require("../.test-dist/main/supabase-auth.js");
 const fs = require("node:fs/promises");
 const os = require("node:os");
 const path = require("node:path");
@@ -618,4 +619,74 @@ test("behavior lowering preserves a valid Supabase capability payload as typed J
     capability: "supabaseQuery",
     input: { operation: "select", table: "profiles", limit: 10 }
   });
+});
+
+
+test("Supabase Auth signs in and returns only the minimal user summary with the refreshable session", async () => {
+  let request;
+  const session = { access_token: "access.jwt.token", refresh_token: "refresh-secret", expires_in: 3600, user: { id: "user-1", email: "siam@example.com" } };
+  const result = await executeSupabaseAuth({
+    SUPABASE_URL: "https://example.supabase.co",
+    SUPABASE_PUBLISHABLE_KEY: "sb_publishable_test"
+  }, "signIn", { email: "siam@example.com", password: "never-log-this" }, null, async (url, init) => {
+    request = { url: String(url), init };
+    return new Response(JSON.stringify(session), { status: 200 });
+  });
+  assert.equal(request.url, "https://example.supabase.co/auth/v1/token?grant_type=password");
+  assert.equal(request.init.method, "POST");
+  assert.equal(request.init.headers.apikey, "sb_publishable_test");
+  assert.deepEqual(JSON.parse(request.init.body), { email: "siam@example.com", password: "never-log-this" });
+  assert.equal(result.session.refresh_token, "refresh-secret");
+  assert.deepEqual(result.user, { id: "user-1", email: "siam@example.com" });
+  assert.equal(result.needsEmailConfirmation, false);
+});
+
+test("Supabase Auth signup supports email-confirmation-required projects without fabricating a session", async () => {
+  const result = await executeSupabaseAuth({
+    SUPABASE_URL: "https://example.supabase.co",
+    SUPABASE_PUBLISHABLE_KEY: "sb_publishable_test"
+  }, "signUp", { email: "new@example.com", password: "long-enough" }, null, async () =>
+    new Response(JSON.stringify({ user: { id: "user-2", email: "new@example.com" }, session: null }), { status: 200 })
+  );
+  assert.equal(result.session, null);
+  assert.deepEqual(result.user, { id: "user-2", email: "new@example.com" });
+  assert.equal(result.needsEmailConfirmation, true);
+});
+
+test("Supabase Auth refresh exchanges the saved refresh token and signout is scoped to this device", async () => {
+  let refreshRequest;
+  const secrets = { SUPABASE_URL: "https://example.supabase.co", SUPABASE_PUBLISHABLE_KEY: "sb_publishable_test" };
+  const current = { access_token: "old-access", refresh_token: "old-refresh", expires_at: 1 };
+  const refreshed = await executeSupabaseAuth(secrets, "refresh", undefined, current, async (url, init) => {
+    refreshRequest = { url: String(url), init };
+    return new Response(JSON.stringify({ access_token: "new-access", refresh_token: "new-refresh", expires_in: 3600, user: { id: "user-1", email: "siam@example.com" } }), { status: 200 });
+  });
+  assert.equal(refreshRequest.url, "https://example.supabase.co/auth/v1/token?grant_type=refresh_token");
+  assert.deepEqual(JSON.parse(refreshRequest.init.body), { refresh_token: "old-refresh" });
+  assert.equal(refreshed.session.access_token, "new-access");
+  let logoutRequest;
+  const signedOut = await executeSupabaseAuth(secrets, "signOut", undefined, refreshed.session, async (url, init) => {
+    logoutRequest = { url: String(url), init };
+    return new Response(null, { status: 204 });
+  });
+  assert.equal(logoutRequest.url, "https://example.supabase.co/auth/v1/logout?scope=local");
+  assert.equal(logoutRequest.init.headers.Authorization, "Bearer new-access");
+  assert.equal(signedOut.session, null);
+});
+
+test("Supabase Auth rejects privileged API keys and malformed credentials before network access", async () => {
+  let called = false;
+  const payload = Buffer.from(JSON.stringify({ role: "service_role" })).toString("base64url");
+  const serviceRole = "eyJhbGciOiJub25lIn0." + payload + ".signature";
+  await assert.rejects(() => executeSupabaseAuth({
+    SUPABASE_URL: "https://example.supabase.co", SUPABASE_ANON_KEY: serviceRole
+  }, "signIn", { email: "siam@example.com", password: "password" }, null, async () => {
+    called = true; return new Response("{}", { status: 200 });
+  }), /privileged keys are prohibited/);
+  await assert.rejects(() => executeSupabaseAuth({
+    SUPABASE_URL: "https://example.supabase.co", SUPABASE_PUBLISHABLE_KEY: "sb_publishable_test"
+  }, "signIn", { email: "not-an-email", password: "password" }, null, async () => {
+    called = true; return new Response("{}", { status: 200 });
+  }), /valid email address/);
+  assert.equal(called, false);
 });
