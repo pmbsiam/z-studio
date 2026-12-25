@@ -202,6 +202,8 @@ app.whenReady().then(() => {
     }});
   });
   createWindow();
+  const initialAuthLink = process.argv.find(argument => argument.startsWith(AUTH_CALLBACK_SCHEME + "://"));
+  if (initialAuthLink) void receiveSupabaseDeepLink(initialAuthLink);
   app.on("activate", () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
 });
 app.on("web-contents-created", (_event, contents) => contents.on("destroyed", () => { openDocuments.delete(contents.id); projectDocuments.delete(contents.id); }));
