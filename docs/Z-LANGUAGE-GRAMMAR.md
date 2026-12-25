@@ -87,8 +87,22 @@ div...
 | `Z2005` | Invalid or unsafe file reference |
 | `Z2006` | Unclosed element |
 | `Z2007` | Possible hard-coded credential |
-| `Z2008` | Unknown element reference |\n| `Z2009` | Malformed element reference |
-| `Z2010` | Non-canonical `@` element reference |\n| `Z3001` | Invalid semantic element ID |\n| `Z3002` | Duplicate semantic element ID |\n| `Z3003` | Invalid width/height value |\n| `Z3004` | Unsupported position value |\n| `Z3005` | Invalid page reference |\n| `Z3006` | Empty role/transition/error declaration |\n| `Z3007` | Element ID declared outside an element |\n| `Z3010` | Project import depth limit exceeded |\n| `Z3011` | Project file-count limit exceeded |\n| `Z3012` | Attempt to import secrets.z |\n| `Z3013` | Project page could not be resolved |\n| `Z4001` | Behavior runtime concurrency limit reached |\n| `Z4002` | Behavior runtime execution failed |
+| `Z2008` | Unknown element reference |
+| `Z2009` | Malformed element reference |
+| `Z2010` | Non-canonical `@` element reference |
+| `Z3001` | Invalid semantic element ID |
+| `Z3002` | Duplicate semantic element ID |
+| `Z3003` | Invalid width/height value |
+| `Z3004` | Unsupported position value |
+| `Z3005` | Invalid page reference |
+| `Z3006` | Empty role/transition/error declaration |
+| `Z3007` | Element ID declared outside an element |
+| `Z3010` | Project import depth limit exceeded |
+| `Z3011` | Project file-count limit exceeded |
+| `Z3012` | Attempt to import secrets.z |
+| `Z3013` | Project page could not be resolved |
+| `Z4001` | Behavior runtime concurrency limit reached |
+| `Z4002` | Behavior runtime execution failed |
 
 Each diagnostic includes a file, line, column and offset. Credential diagnostics deliberately do not include the suspected secret value.
 
