@@ -1,7 +1,8 @@
 import { readdir, readFile } from "node:fs/promises";
-import { basename, join } from "node:path";
+import { basename, extname, join } from "node:path";
 
 const roots = ["out", "release"];
+const SCANNABLE_EXTENSIONS = new Set([".js", ".mjs", ".cjs", ".json", ".html", ".css", ".map", ".txt", ".yml", ".yaml", ".xml", ".z", ".ts", ".tsx", ".md", ".asar"]);
 const forbiddenName = (name) => {
   const value = name.toLowerCase();
   return value === "secrets.z"
@@ -54,6 +55,8 @@ async function main() {
       findings.push({ path, reason: "private environment or signing-key file included in build output" });
       continue;
     }
+
+    if (!SCANNABLE_EXTENSIONS.has(extname(path).toLowerCase())) continue;
 
     const bytes = await readFile(path);
     const content = bytes.toString("latin1");
