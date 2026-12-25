@@ -179,3 +179,11 @@ npm run dist:win
 ```
 
 The Windows CI additionally runs a moderate-or-higher dependency audit and scans generated text bundles and packaged ASAR contents before uploading Windows artifacts. Keep private credentials out of source and client builds; local `secrets.z` files are ignored by Git and must never be shipped in client artifacts.
+
+
+## Compiler foundation modules
+
+- [Compiler architecture](docs/COMPILER-ARCHITECTURE.md)
+- [Structural grammar](docs/Z-LANGUAGE-GRAMMAR.md)
+
+The current compiler foundation includes source-located semantic diagnostics, a secure index.z multi-file resolver, and a bounded typed behavior runtime. The behavior runtime consumes internal TypeScript IR only; author-facing work, task, action, activity, act as and act changer grammar is still pending approval and compiler lowering. It is not yet wired to preview controls or real database/provider adapters.
