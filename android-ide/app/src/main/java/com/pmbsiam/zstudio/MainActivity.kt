@@ -802,6 +802,12 @@ private fun ZStudioApp() {
                         } else status = "Invalid SDK package selection"
                     },
                     onOpenKali = { openTermux() },
+                    onCheckNetHunter = {
+                        runTermuxCommand(
+                            "echo '=== DEVICE ==='; getprop ro.product.model; echo '=== KERNEL ==='; uname -a; echo '=== ROOT ==='; if command -v su >/dev/null 2>&1; then su -c id 2>&1 || echo 'su exists but root authorization unavailable'; else echo 'No su binary'; fi; echo '=== NETHUNTER ==='; if command -v nethunter >/dev/null 2>&1; then nethunter -r -- uname -a 2>&1 || echo 'Rootless Kali exists; privileged NetHunter access unavailable'; else echo 'NetHunter rootfs not installed'; fi; echo '=== END ==='",
+                            true
+                        )
+                    },
                     onImportPlugin = { importPlugin.launch(arrayOf("application/zip", "application/octet-stream")) }
                 )
                 "Terminal" -> TerminalScreen(
