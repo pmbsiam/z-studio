@@ -41,6 +41,9 @@ export function analyzeZDocument(document: ZDocument): ZSemanticResult {
   const pageTransitions: ZPageTransitionDeclaration[] = [];
 
   const inspect = (property: ZProperty, owner?: ZElement): void => {
+    if (CONDITIONAL_KEYWORDS.has(property.name.toLowerCase())) {
+      diagnostics.push(issue("Z3015", "Conditional-language properties are not part of the Z language specification.", property.location));
+    }
     if (CANONICAL_PROPERTIES.has(property.name.toLowerCase()) && !CANONICAL_PROPERTIES.has(property.name)) {
       diagnostics.push(issue("Z3017", "Property names are case-sensitive; use the exact lowercase spelling.", property.location));
     }
