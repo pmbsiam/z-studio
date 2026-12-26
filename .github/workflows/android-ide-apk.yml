@@ -4,11 +4,13 @@ on:
     branches: [main]
     paths:
       - "android-ide/**"
+      - "scripts/verify-artifacts.mjs"
       - ".github/workflows/android-ide-apk.yml"
   pull_request:
     branches: [main]
     paths:
       - "android-ide/**"
+      - "scripts/verify-artifacts.mjs"
       - ".github/workflows/android-ide-apk.yml"
   workflow_dispatch:
 permissions:
@@ -44,8 +46,8 @@ jobs:
         run: test -s android-ide/build/generated-z-app/app/build/outputs/apk/debug/app-debug.apk
       - name: Build the native Z Studio IDE APK
         run: gradle --no-daemon --stacktrace -p android-ide :app:assembleDebug
-      - name: Verify APK
-        run: test -s android-ide/app/build/outputs/apk/debug/app-debug.apk
+      - name: Verify Z Studio IDE APK container
+        run: node scripts/verify-artifacts.mjs android android-ide/app/build/outputs/apk/debug
       - name: Upload Z Studio IDE APK
         uses: actions/upload-artifact@v4
         with:
