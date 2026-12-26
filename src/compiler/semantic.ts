@@ -16,6 +16,8 @@ const IDENTIFIER = /^[A-Za-z][A-Za-z0-9]*$/;
 const POSITION_VALUES = new Set(["left", "right", "top", "bottom", "center", "top left", "top right", "bottom left", "bottom right"]);
 const DIMENSION = /^(?:\d+(?:\.\d+)?)(?:px|cm|in|%)?$/;
 const CONDITIONAL_KEYWORDS = new Set(["if", "else", "elseif", "switch", "case", "when"]);
+const CANONICAL_ELEMENTS = new Set(["div", "container", "button", "text", "h1", "h2", "h3", "p", "label", "span", "input", "image", "video", "audio", "receiving data", "sending data"]);
+const CANONICAL_PROPERTIES = new Set(["id", "text", "value", "placeholder", "width", "height", "position", "time", "background", "color", "font size", "padding", "margin top", "margin bottom", "border radius", "arrangement", "orientation", "file", "act as", "act changer", "work", "task", "action", "activity", "api service", "format", "error", "click", "target", "api key", "secret", "password", "access token", "refresh token", "client secret", "private key", "service role key", "credential"]);
 
 function issue(code: string, message: string, location: ZPosition): ZDiagnostic {
   return { code, severity: "error", message, start: location,
@@ -82,8 +84,14 @@ export function analyzeZDocument(document: ZDocument): ZSemanticResult {
     if (CONDITIONAL_KEYWORDS.has(element.name.toLowerCase())) {
       diagnostics.push(issue("Z3015", "Conditional-language elements are not part of the Z language specification.", element.location));
     }
+    if (CANONICAL_ELEMENTS.has(element.name.toLowerCase()) && !CANONICAL_ELEMENTS.has(element.name)) {
+      diagnostics.push(issue("Z3016", "Element names are case-sensitive; use the canonical lowercase spelling.", element.location));
+    }
     const own = new Map<string, ZProperty>();
     for (const property of element.properties) {
+      if (CANONICAL_PROPERTIES.has(property.name.toLowerCase()) && !CANONICAL_PROPERTIES.has(property.name)) {
+        diagnostics.push(issue("Z3017", "Property names are case-sensitive; use the exact lowercase spelling.", property.location));
+      }
       own.set(property.name, property);
       inspect(property, element);
     }
