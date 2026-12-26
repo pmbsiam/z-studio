@@ -93,10 +93,15 @@ jobs:
           hdiutil attach "$DMG" -nobrowse -quiet -mountpoint "$MOUNT"
           APP="$MOUNT/Z Studio.app"
           test -d "$APP"
-          open -n "$APP" --args --disable-gpu
-          sleep 8
-          pgrep -f "$APP/Contents/MacOS/Z Studio" >/dev/null
-          pkill -f "$APP/Contents/MacOS/Z Studio" || true
+          open -n "$APP" --args --disable-gpu > "$RUNNER_TEMP/z-macos-open.log" 2>&1
+          sleep 10
+          APP_PID="$(ps -axo pid=,command= | awk -v needle="$APP/Contents/MacOS/Z Studio" 'index($0, needle) { print $1; exit }')"
+          if [ -z "$APP_PID" ]; then
+            cat "$RUNNER_TEMP/z-macos-open.log" || true
+            echo "The packaged macOS application did not remain running after launch."
+            exit 1
+          fi
+          kill "$APP_PID" || true
           hdiutil detach "$MOUNT" -quiet
       - name: Upload desktop packages
         uses: actions/upload-artifact@v4
