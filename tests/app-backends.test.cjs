@@ -85,6 +85,7 @@ div...
    assert.ok(result.files.has("main.cjs"));assert.ok(result.files.has("preload.cjs"));assert.ok(result.files.has("web/index.html"));
    assert.match(result.files.get("main.cjs"),/z:permission:request/);assert.match(result.files.get("main.cjs"),/grants.clear/);assert.match(result.files.get("main.cjs"),/trustedSender/);
    assert.match(result.files.get("preload.cjs"),/contextBridge.exposeInMainWorld/);assert.match(result.files.get("preload.cjs"),/revokeAll/);
+   assert.ok(result.files.get("preload.cjs").includes("\n"));assert.equal(result.files.get("preload.cjs").includes("\\n"),false);
    const manifest=JSON.parse(result.files.get("package.json"));
    assert.ok(manifest.scripts["package:"+target]);
    assert.match(result.files.get("main.cjs"),/sandbox:true/);
