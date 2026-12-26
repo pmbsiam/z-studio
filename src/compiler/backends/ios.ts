@@ -221,7 +221,20 @@ export function generateZIOSProject(
   if (!compiled.ok) return { files: new Map(), diagnostics: [...diagnostics, "ZIOS0001: Project compilation failed."], ok: false };
   const media = new Map<string, Media>(), outputs = new Set<string>();
   let total = 0;
-  for (const binding of bindings) {
+  if (!Array.isArray(bindings)) {
+    return { files: new Map(), diagnostics: [...diagnostics, "ZIOS1000: Media bindings must be an array."], ok: false };
+  }
+  for (const candidate of bindings as readonly unknown[]) {
+    if (!candidate || typeof candidate !== "object" || Array.isArray(candidate)) {
+      diagnostics.push("ZIOS1000: Media binding must be an object.");
+      continue;
+    }
+    const binding = candidate as Partial<ZIOSAssetBinding>;
+    if (typeof binding.page !== "string" || typeof binding.elementId !== "string" ||
+        typeof binding.resourceName !== "string" || !(binding.bytes instanceof Uint8Array)) {
+      diagnostics.push("ZIOS1000: Media binding requires string page/element/resource names and Uint8Array bytes.");
+      continue;
+    }
     const file = compiled.project.files.get(binding.page);
     const element = file?.semantic.symbols.get(binding.elementId);
     if (!file || !element || !IDENTIFIER.test(binding.page) || !IDENTIFIER.test(binding.elementId)) {
@@ -234,7 +247,7 @@ export function generateZIOSProject(
       continue;
     }
     const ext = EXTENSION.exec(binding.resourceName)?.[1]?.toLowerCase();
-    if (!ext || !RESOURCE.test(binding.resourceName.replace(/\.[^.]+$/, ""))) {
+    if (binding.resourceName.length > 128 || !ext || !RESOURCE.test(binding.resourceName.replace(/\.[^.]+$/, ""))) {
       diagnostics.push("ZIOS1004: Unsafe or unsupported media resource name.");
       continue;
     }
