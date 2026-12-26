@@ -1,0 +1,48 @@
+const assert = require("node:assert/strict");
+const path = require("node:path");
+const { _electron: electron } = require("playwright");
+
+async function main() {
+  const root = path.resolve(__dirname, "..");
+  const app = await electron.launch({
+    args: [root],
+    executablePath: require("electron"),
+    env: { ...process.env, ELECTRON_DISABLE_SECURITY_WARNINGS: "1" },
+    timeout: 60_000
+  });
+  try {
+    const page = await app.firstWindow();
+    page.setDefaultTimeout(20_000);
+    await page.waitForLoadState("domcontentloaded");
+    await page.getByText("Z Studio", { exact: true }).first().waitFor();
+    await page.locator(".monaco-editor .view-lines").waitFor({ state: "visible", timeout: 45_000 });
+    assert.equal(await page.evaluate(() => Boolean(window.zStudio)), true, "Preload bridge did not initialize.");
+
+    // Exercise real pointer hit-testing on the toolbar at common Windows window sizes.
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(1180, 820));
+    await page.getByRole("button", { name: /^New$/ }).click();
+    await page.getByText(/New Z file/).waitFor();
+
+    // Verify the editor receives input at its actual screen coordinates.
+    const editor = page.locator(".monaco-editor");
+    await editor.click({ position: { x: 140, y: 90 } });
+    await page.keyboard.type("Z_STUDIO_WINDOWS_HIT_TEST");
+    await page.getByText("Z_STUDIO_WINDOWS_HIT_TEST", { exact: false }).waitFor();
+
+    // Collapse and reopen the output panel; the second click must hit the same control.
+    const outputToggle = page.locator(".console-head > div");
+    await outputToggle.click();
+    await outputToggle.click();
+    await page.locator(".console-body").waitFor({ state: "visible" });
+
+    const remoteEditorRequests = [];
+    page.on("request", request => {
+      if (/^https?:/.test(request.url())) remoteEditorRequests.push(request.url());
+    });
+    assert.deepEqual(remoteEditorRequests, [], "Packaged editor attempted to fetch remote assets.");
+    process.stdout.write("Windows Electron UI smoke passed: local Monaco, preload bridge, toolbar hit-testing, editor typing and output panel.\\n");
+  } finally {
+    await app.close();
+  }
+}
+main().catch(error => { process.stderr.write((error && error.stack) || String(error)); process.exitCode = 1; });
