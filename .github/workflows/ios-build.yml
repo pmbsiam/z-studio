@@ -108,6 +108,19 @@ jobs:
           xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/ZGeneratedApp.xcarchive" -exportPath "$RUNNER_TEMP/ipa" -exportOptionsPlist ExportOptions.plist
           mkdir -p ../ipa
           cp "$RUNNER_TEMP/ipa/"*.ipa ../ipa/
+          node ../../scripts/verify-artifacts.mjs ios-ipa ../ipa
+          IPA="$(find ../ipa -maxdepth 1 -type f -name '*.ipa' | head -n 1)"
+          unzip -t "$IPA"
+          unzip -Z1 "$IPA" | grep -E '^Payload/[^/]+\\.app/Info.plist
+        uses: actions/upload-artifact@v4
+        with:
+          name: Z-Studio-iOS-SwiftUI
+          path: |
+            artifacts/ios/ZGeneratedApp.xcodeproj
+            artifacts/ipa/*.ipa
+          if-no-files-found: warn
+          retention-days: 14
+
       - name: Upload native iOS build outputs
         uses: actions/upload-artifact@v4
         with:
