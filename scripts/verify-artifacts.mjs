@@ -12,7 +12,8 @@ const requirements = {
     { ext: ".dmg", tail: true, bytes: 512, check: b => b.subarray(0, 4).toString("ascii") === "koly", label: "Apple UDIF disk image" },
     { ext: ".zip", offset: 0, bytes: 2, check: b => b.toString("hex") === "504b", label: "ZIP archive" }
   ],
-  android: [{ ext: ".apk", offset: 0, bytes: 2, check: b => b.toString("hex") === "504b", label: "Android APK ZIP container" }],\n  "android-aab": [{ ext: ".aab", offset: 0, bytes: 4, check: b => b.toString("hex") === "504b0304", label: "Android App Bundle ZIP container" }]
+  android: [{ ext: ".apk", offset: 0, bytes: 2, check: b => b.toString("hex") === "504b", label: "Android APK ZIP container" }],
+  "android-aab": [{ ext: ".aab", offset: 0, bytes: 4, check: b => b.toString("hex") === "504b0304", label: "Android App Bundle ZIP container" }]
 };
 
 if (!Object.hasOwn(requirements, platform)) {
