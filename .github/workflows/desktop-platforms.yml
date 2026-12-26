@@ -9,6 +9,7 @@ on:
       - "package-lock.json"
       - "electron.vite.config.*"
       - "tsconfig*.json"
+      - "scripts/verify-artifacts.mjs"
       - ".github/workflows/desktop-platforms.yml"
   pull_request:
     branches: [main]
@@ -19,6 +20,7 @@ on:
       - "package-lock.json"
       - "electron.vite.config.*"
       - "tsconfig*.json"
+      - "scripts/verify-artifacts.mjs"
       - ".github/workflows/desktop-platforms.yml"
   workflow_dispatch:
 permissions:
@@ -35,9 +37,11 @@ jobs:
           - os: ubuntu-latest
             target: Linux
             script: dist:linux
+            verify: linux
           - os: macos-latest
             target: macOS
             script: dist:mac
+            verify: macos
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     steps:
@@ -60,6 +64,8 @@ jobs:
         run: npm run ${{ matrix.script }}
       - name: Scan packaged artifacts
         run: npm run security:scan
+      - name: Verify native package formats
+        run: node scripts/verify-artifacts.mjs ${{ matrix.verify }} release
       - name: Upload desktop packages
         uses: actions/upload-artifact@v4
         with:
