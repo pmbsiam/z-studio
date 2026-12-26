@@ -108,7 +108,7 @@ export function generateZAndroidProject(project:ZProjectResult,applicationId="co
   "   else -> buildPage_"+project.entry+"()","  }","  setContentView(view)"," }",
   methods.join("\n"),behavior.join("\n"),"}"
  ].join("\n");
- const files=new Map<string,string>();
+ const files=new Map<string,string|Uint8Array>();
  files.set("settings.gradle.kts",'pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }\ndependencyResolutionManagement { repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS); repositories { google(); mavenCentral() } }\nrootProject.name = "ZNativeApp"\ninclude(":app")\n');
  files.set("build.gradle.kts",'plugins { id("com.android.application") version "8.7.3" apply false; id("org.jetbrains.kotlin.android") version "2.0.21" apply false }\n');
  files.set("gradle.properties","org.gradle.jvmargs=-Xmx2g -Dfile.encoding=UTF-8\nandroid.useAndroidX=true\nkotlin.code.style=official\n");
