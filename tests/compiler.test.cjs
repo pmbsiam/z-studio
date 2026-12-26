@@ -158,6 +158,32 @@ div...`, "index.z");
   assert.deepEqual(semantic.pageReferences.map(item => item.name), ["profile"]);
 });
 
+test("validates author-defined receiving and sending data attributes", () => {
+  const parsed = parseZSource(`receiving data...
+  api service: Firebase.
+  value: SECURE_CREDENTIAL_REFERENCE.
+  format: .json.
+receiving data...
+sending data...
+  api service: Firebase.
+  value: SECURE_CREDENTIAL_REFERENCE.
+  format: .mp4.
+sending data...`);
+  assert.equal(parsed.ok, true);
+  const semantic = analyzeZDocument(parsed.ast);
+  assert.equal(semantic.diagnostics.length, 0, semantic.diagnostics.map(x => x.message).join("; "));
+});
+
+test("rejects incomplete or malformed author-defined data blocks", () => {
+  const parsed = parseZSource(`receiving data...
+  api service: Firebase.
+  format: json.
+receiving data...`);
+  const semantic = analyzeZDocument(parsed.ast);
+  assert.ok(semantic.diagnostics.some(item => item.code === "Z3009"));
+  assert.ok(semantic.diagnostics.some(item => item.code === "Z3014"));
+});
+
 test("semantic analysis reports invalid dimensions and unsupported positions", () => {
   const parsed = parseZSource(`div...
   button..
