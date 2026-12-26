@@ -17,9 +17,6 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
-concurrency:
-  group: z-studio-ios-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
-  cancel-in-progress: true
 jobs:
   ios:
     runs-on: macos-14
