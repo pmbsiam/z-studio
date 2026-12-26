@@ -1,4 +1,4 @@
-name: Android APK build
+name: Android APK and AAB build
 on:
   push:
     branches: [main]
@@ -38,7 +38,7 @@ jobs:
         run: |
           npm run typecheck
           npm test
-      - name: Build a generated Kotlin project into a real debug APK
+      - name: Build generated Kotlin project into debug APK and AAB
         env:
           ANDROID_APK_ARTIFACT_PATH: ${{ github.workspace }}/artifacts/Z-Studio-Android-Smoke.apk
           ANDROID_AAB_ARTIFACT_PATH: ${{ github.workspace }}/artifacts/Z-Studio-Android-Smoke.aab
@@ -66,10 +66,10 @@ jobs:
               adb logcat -d -s AndroidRuntime:E
               exit 1
             fi
-      - name: Upload installable Android debug APK
+      - name: Upload installable Android debug APK and AAB
         uses: actions/upload-artifact@v4
         with:
-          name: Z-Studio-Android-Debug-APK
+          name: Z-Studio-Android-Debug-APK-AAB
           path: |
             artifacts/Z-Studio-Android-Smoke.apk
             artifacts/Z-Studio-Android-Smoke.aab
