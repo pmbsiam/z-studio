@@ -41,6 +41,9 @@ export function analyzeZDocument(document: ZDocument): ZSemanticResult {
   const pageTransitions: ZPageTransitionDeclaration[] = [];
 
   const inspect = (property: ZProperty, owner?: ZElement): void => {
+    if (CANONICAL_PROPERTIES.has(property.name.toLowerCase()) && !CANONICAL_PROPERTIES.has(property.name)) {
+      diagnostics.push(issue("Z3017", "Property names are case-sensitive; use the exact lowercase spelling.", property.location));
+    }
     const value = valueOf(property);
     if (property.name === "id") {
       if (!owner) diagnostics.push(issue("Z3007", "An element ID must be declared inside an element.", property.location));
@@ -89,9 +92,6 @@ export function analyzeZDocument(document: ZDocument): ZSemanticResult {
     }
     const own = new Map<string, ZProperty>();
     for (const property of element.properties) {
-      if (CANONICAL_PROPERTIES.has(property.name.toLowerCase()) && !CANONICAL_PROPERTIES.has(property.name)) {
-        diagnostics.push(issue("Z3017", "Property names are case-sensitive; use the exact lowercase spelling.", property.location));
-      }
       own.set(property.name, property);
       inspect(property, element);
     }
