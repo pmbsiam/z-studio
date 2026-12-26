@@ -2,6 +2,7 @@ package com.pmbsiam.zstudio
 
 import android.content.Intent
 import android.net.Uri
+import android.provider.DocumentsContract
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -470,6 +471,29 @@ private fun ZStudioApp() {
             } ?: error("Unable to write build source bundle")
             status = pendingBuildTarget.uppercase() + " source bundle exported"
             Toast.makeText(context, status, Toast.LENGTH_LONG).show()
+            if (pendingBuildTarget == "android") {
+                val documentId = runCatching { DocumentsContract.getDocumentId(uri) }.getOrNull()
+                require(uri.authority == "com.android.externalstorage.documents" &&
+                    documentId != null && documentId.startsWith("primary:Download/")) {
+                    "Save the Android source ZIP inside shared storage / Download so Termux can access it."
+                }
+                val relativePath = documentId!!.removePrefix("primary:")
+                val shellPath = relativePath.replace("'", "'\\''")
+                val projectName = currentProject.replace("'", "'\\''")
+                val command = """
+                    termux-setup-storage
+                    pkg install -y unzip openjdk-17 gradle
+                    mkdir -p "\$HOME/zstudio-build/'$projectName'"
+                    unzip -o "\$HOME/storage/shared/'$shellPath'" -d "\$HOME/zstudio-build/'$projectName'"
+                    cd "\$HOME/zstudio-build/'$projectName'"
+                    bash build-local.sh
+                    mkdir -p "\$HOME/storage/shared/Download"
+                    cp release/Z-App-debug.apk "\$HOME/storage/shared/Download/Z-App-debug.apk"
+                    echo "APK output: Download/Z-App-debug.apk"
+                """.trimIndent()
+                status = "Source exported. Starting Termux local APK build; SDK platform 35 must be configured there."
+                runTermuxCommand(command, true)
+            }
         }.onFailure { Toast.makeText(context, it.message ?: "Build export failed", Toast.LENGTH_LONG).show() }
     }
     val importPlugin = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
