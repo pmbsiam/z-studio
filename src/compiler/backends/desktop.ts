@@ -33,7 +33,7 @@ export function generateZDesktopProject(web: ZWebExport, target: ZDesktopTarget)
     ''
   ].join("\n");
   files.set("main.cjs",main);
-  files.set("preload.cjs",['"use strict";','const {contextBridge,ipcRenderer}=require("electron");','const bridge=Object.freeze({requestPermission:(capability,reason)=>ipcRenderer.invoke("z:permission:request",capability,reason),revokeAll:()=>ipcRenderer.invoke("z:permission:revoke"),granted:()=>ipcRenderer.invoke("z:permission:state")});','contextBridge.exposeInMainWorld("zCapabilities",bridge);',''].join("\\n"));
+  files.set("preload.cjs",['"use strict";','const {contextBridge,ipcRenderer}=require("electron");','const bridge=Object.freeze({requestPermission:(capability,reason)=>ipcRenderer.invoke("z:permission:request",capability,reason),revokeAll:()=>ipcRenderer.invoke("z:permission:revoke"),granted:()=>ipcRenderer.invoke("z:permission:state")});','contextBridge.exposeInMainWorld("zCapabilities",bridge);',''].join("\n"));
   for(const [name,content] of web.files)files.set("web/"+name,typeof content==="string"?content:new Uint8Array(content));
   const manifest={
     name:"z-built-app",version:"1.0.0",private:true,description:"Native desktop application generated from a Z project.",main:"main.cjs",
