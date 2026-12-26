@@ -120,3 +120,16 @@ Do not publish an overall GREEN state while any required target is red, blocked 
 - iOS is not currently a build target and has no native Swift/SwiftUI backend or IPA workflow.
 - Existing CI has Windows, Linux/macOS packaging and Android smoke-build workflows; an IDE Android workflow is present but must be independently verified.
 - A generated debug APK or desktop package artifact does not by itself establish release signing, store readiness or complete feature parity.
+
+## Additional implementation gaps confirmed during repository review
+
+### Native Android IDE
+- The Android IDE is a separate Kotlin/Jetpack Compose application and does not use WebView.
+- It currently provides local project/file management, a Z editor, a live preview, compiler diagnostics and a runtime debugger.
+- It is explicitly an MVP: the mobile compiler supports a documented subset rather than full desktop compiler parity; the editor is not Monaco-class; breakpoints and instruction stepping are not implemented.
+- Its Build Center currently exports Web/Android/desktop source bundles. It does not locally compile those bundles into APK, EXE or DMG artifacts.
+- The Android IDE's SDK Manager installs Termux package groups, not a complete Android SDK/emulator or Windows/macOS toolchains.
+- Its integrated shell runs with normal Android app-process permissions. It is not a filesystem jail and is not itself a full Kali Linux/NetHunter environment; NetHunter Rootless requires the separate Termux/PRoot setup.
+
+### Release-status rule
+A workflow existing in the repository is not proof that its output is ready. The Android IDE APK, generated Android APK, Windows EXE, Linux packages and macOS DMG each require a successful current-run artifact upload and a smoke test. Source-bundle export must be labelled separately from native artifact build. iOS remains blocked until a native Swift/SwiftUI IDE/backend and Xcode pipeline exist.
