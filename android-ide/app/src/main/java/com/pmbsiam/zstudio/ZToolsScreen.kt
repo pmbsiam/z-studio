@@ -32,6 +32,7 @@ fun ZToolsScreen(
     onExportTarget: (String) -> Unit,
     onInstallPackages: (List<String>) -> Unit,
     onOpenKali: () -> Unit,
+    onCheckNetHunter: () -> Unit,
     onImportPlugin: () -> Unit
 ) {
     var tab by remember { mutableStateOf("Build") }
@@ -129,6 +130,10 @@ fun ZToolsScreen(
                 OutlinedButton(onClick = onOpenKali, enabled = termuxInstalled, modifier = Modifier.fillMaxWidth()) {
                     Text("Open Kali NetHunter terminal")
                 }
+                OutlinedButton(onClick = onCheckNetHunter, enabled = termuxInstalled, modifier = Modifier.fillMaxWidth()) {
+                    Text("Check device root & NetHunter kernel support")
+                }
+                Text("This diagnostic runs in Termux and reports the active kernel, root availability and NetHunter rootfs status. It does not root the device or flash a kernel.", color = Color(0xFF929AAF), fontSize = 10.sp)
                 Text("The full Android SDK/build-tools and emulator are not bundled or installed by this mobile package manager. Windows EXE, Linux AppImage/DEB and macOS DMG builds must run on their respective host environments.",
                     color = Color(0xFF929AAF), fontSize = 10.sp)
             }
