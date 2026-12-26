@@ -115,11 +115,11 @@ Do not publish an overall GREEN state while any required target is red, blocked 
 ## Current known gaps from the main branch review
 
 - Build UI and host-side build orchestration already exist for Web, Android, Windows, Linux and macOS.
-- Android generator still emits placeholders for image resources and video/audio elements; this must be replaced with real native media handling or a blocking diagnostic.
-- Desktop generated apps wrap the web backend in a sandboxed Electron shell; native capability parity is not yet complete.
-- iOS is not currently a build target and has no native Swift/SwiftUI backend or IPA workflow.
-- Existing CI has Windows, Linux/macOS packaging and Android smoke-build workflows; an IDE Android workflow is present but must be independently verified.
-- A generated debug APK or desktop package artifact does not by itself establish release signing, store readiness or complete feature parity.
+- Android generator currently blocks image/video/audio output until explicit native media bindings are implemented; it does not emit fake media placeholders.
+- Desktop generated apps wrap the web backend in a sandboxed Electron shell; native capability parity is not yet complete and unsupported capability calls must remain blocked.
+- A native SwiftUI iOS backend and Xcode simulator-build workflow now exist. The current PR's iOS job is still pending; signed IPA export additionally requires owner-provided Apple signing secrets.
+- The current PR CI has independently verified Windows, Linux/macOS, generated Android APK and native Android IDE APK artifacts. These are debug/test packages, not proof of signed store-ready releases.
+- Current package verification checks artifact format and upload; end-to-end install/launch smoke tests across all desktop and mobile targets remain outstanding.
 
 ## Additional implementation gaps confirmed during repository review
 
