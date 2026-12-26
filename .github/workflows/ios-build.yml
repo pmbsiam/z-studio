@@ -44,7 +44,7 @@ jobs:
         run: xcodegen generate -s project.yml
       - name: Compile generated app for iOS Simulator
         working-directory: artifacts/ios
-        run: xcodebuild -project ZGeneratedApp.xcodeproj -scheme ZGeneratedApp -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
+        run: xcodebuild -project ZGeneratedApp.xcodeproj -scheme ZGeneratedApp -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath ../derivedData CODE_SIGNING_ALLOWED=NO build
       - name: Archive and export signed IPA when owner signing secrets are configured
         if: ${{ secrets.APPLE_CERTIFICATE_P12 != '' && secrets.APPLE_CERTIFICATE_PASSWORD != '' && secrets.APPLE_PROVISIONING_PROFILE_BASE64 != '' && secrets.APPLE_TEAM_ID != '' }}
         working-directory: artifacts/ios
