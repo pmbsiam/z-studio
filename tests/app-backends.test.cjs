@@ -82,7 +82,9 @@ div...
   for(const target of ["windows","linux","macos"]){
    const result=generateZDesktopProject(web,target);
    assert.equal(result.target,target);assert.equal(result.diagnostics.length,0);
-   assert.ok(result.files.has("main.cjs"));assert.ok(result.files.has("web/index.html"));
+   assert.ok(result.files.has("main.cjs"));assert.ok(result.files.has("preload.cjs"));assert.ok(result.files.has("web/index.html"));
+   assert.match(result.files.get("main.cjs"),/z:permission:request/);assert.match(result.files.get("main.cjs"),/grants.clear/);assert.match(result.files.get("main.cjs"),/trustedSender/);
+   assert.match(result.files.get("preload.cjs"),/contextBridge.exposeInMainWorld/);assert.match(result.files.get("preload.cjs"),/revokeAll/);
    const manifest=JSON.parse(result.files.get("package.json"));
    assert.ok(manifest.scripts["package:"+target]);
    assert.match(result.files.get("main.cjs"),/sandbox:true/);
