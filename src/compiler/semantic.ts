@@ -91,7 +91,7 @@ export function analyzeZDocument(document: ZDocument): ZSemanticResult {
         }
       }
       const format = own.get("format");
-      if (format && !/^\\.[A-Za-z0-9]{1,12}$/.test(valueOf(format))) {
+      if (format && !/^\.[A-Za-z0-9]{1,12}$/.test(valueOf(format))) {
         diagnostics.push(issue("Z3014", "Data format must be a dot-prefixed format identifier such as .json, .mp4 or .png.", format.location));
       }
     }
