@@ -42,6 +42,8 @@ jobs:
         env:
           ANDROID_APK_ARTIFACT_PATH: ${{ github.workspace }}/artifacts/Z-Studio-Android-Smoke.apk
         run: node scripts/android-build-smoke.cjs
+      - name: Verify generated APK container
+        run: node scripts/verify-artifacts.mjs android artifacts
       - name: Upload installable Android debug APK
         uses: actions/upload-artifact@v4
         with:
