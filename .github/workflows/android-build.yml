@@ -44,6 +44,22 @@ jobs:
         run: node scripts/android-build-smoke.cjs
       - name: Verify generated APK container
         run: node scripts/verify-artifacts.mjs android artifacts
+      - name: Install and launch generated APK on Android emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          script: |
+            adb install -r artifacts/Z-Studio-Android-Smoke.apk
+            adb shell am start -W -n com.pmbsiam.zbuildsmoke/.MainActivity
+            sleep 5
+            test -n "$(adb shell pidof com.pmbsiam.zbuildsmoke)"
+            if adb logcat -d -s AndroidRuntime:E | grep -q "FATAL EXCEPTION"; then
+              adb logcat -d -s AndroidRuntime:E
+              exit 1
+            fi
       - name: Upload installable Android debug APK
         uses: actions/upload-artifact@v4
         with:
