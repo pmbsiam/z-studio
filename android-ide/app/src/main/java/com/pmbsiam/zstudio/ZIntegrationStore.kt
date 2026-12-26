@@ -191,7 +191,7 @@ object ZIntegrationStore {
             "Unsafe API relative path."
         }
         if(body!=null) {
-            require(method in setOf("POST","PUT") && body.toByteArray(Charsets.UTF_8).size<=16*1024) {
+            require(method in setOf("POST","PUT","PATCH") && body.toByteArray(Charsets.UTF_8).size<=16*1024) {
                 "JSON request body is allowed only for POST, PUT or PATCH and is limited to 16 KiB."
             }
             val parsed=runCatching {
