@@ -1,18 +1,18 @@
-import { readdir, readFile, stat } from "node:fs/promises";
+import { readdir, open, stat } from "node:fs/promises";
 import { extname, join } from "node:path";
 
 const [platform, root = "release"] = process.argv.slice(2);
 const requirements = {
-  windows: [{ ext: ".exe", check: b => b.subarray(0, 2).toString("ascii") === "MZ", label: "Windows PE executable" }],
+  windows: [{ ext: ".exe", offset: 0, bytes: 2, check: b => b.toString("ascii") === "MZ", label: "Windows PE executable" }],
   linux: [
-    { ext: ".AppImage", check: b => b.subarray(0, 4).toString("hex") === "7f454c46", label: "Linux ELF AppImage" },
-    { ext: ".deb", check: b => b.subarray(0, 8).toString("ascii") === "!<arch>\n", label: "Debian ar package" }
+    { ext: ".AppImage", offset: 0, bytes: 4, check: b => b.toString("hex") === "7f454c46", label: "Linux ELF AppImage" },
+    { ext: ".deb", offset: 0, bytes: 8, check: b => b.toString("ascii") === "!<arch>\n", label: "Debian ar package" }
   ],
   macos: [
-    { ext: ".dmg", check: b => b.length >= 512 && b.subarray(b.length - 512, b.length - 508).toString("ascii") === "koly", label: "Apple UDIF disk image" },
-    { ext: ".zip", check: b => b.subarray(0, 2).toString("hex") === "504b", label: "ZIP archive" }
+    { ext: ".dmg", tail: true, bytes: 512, check: b => b.subarray(0, 4).toString("ascii") === "koly", label: "Apple UDIF disk image" },
+    { ext: ".zip", offset: 0, bytes: 2, check: b => b.toString("hex") === "504b", label: "ZIP archive" }
   ],
-  android: [{ ext: ".apk", check: b => b.subarray(0, 2).toString("hex") === "504b", label: "Android APK ZIP container" }]
+  android: [{ ext: ".apk", offset: 0, bytes: 2, check: b => b.toString("hex") === "504b", label: "Android APK ZIP container" }]
 };
 
 if (!Object.hasOwn(requirements, platform)) {
@@ -30,6 +30,19 @@ async function walk(dir) {
   return files;
 }
 
+async function readSignature(path, requirement, size) {
+  const file = await open(path, "r");
+  try {
+    const length = requirement.bytes;
+    const position = requirement.tail ? size - length : (requirement.offset ?? 0);
+    const buffer = Buffer.alloc(length);
+    const { bytesRead } = await file.read(buffer, 0, length, position);
+    return bytesRead === length && requirement.check(buffer);
+  } finally {
+    await file.close();
+  }
+}
+
 const files = await walk(root);
 const failures = [];
 for (const requirement of requirements[platform]) {
@@ -40,12 +53,11 @@ for (const requirement of requirements[platform]) {
   }
   for (const path of matches) {
     const info = await stat(path);
-    if (info.size < 1024) {
+    if (info.size < Math.max(1024, requirement.bytes)) {
       failures.push(`Artifact is unexpectedly small: ${path} (${info.size} bytes)`);
       continue;
     }
-    const handle = await readFile(path);
-    if (!requirement.check(handle)) failures.push(`Invalid ${requirement.label} signature: ${path}`);
+    if (!await readSignature(path, requirement, info.size)) failures.push(`Invalid ${requirement.label} signature: ${path}`);
     else process.stdout.write(`Verified ${requirement.label}: ${path} (${info.size} bytes)\n`);
   }
 }
