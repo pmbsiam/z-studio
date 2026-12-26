@@ -363,6 +363,7 @@ async function buildIOSProject(event:Electron.IpcMainInvokeEvent,root:string,ent
  const dir=await mkdtemp(join(app.getPath("temp"),"zstudio-ios-build-"));
  try{
   await writeGeneratedFiles(dir,generated.files);
+  await mkdir(join(dir,"Resources"),{recursive:true,mode:0o700});
   const projectLog=await runBuildCommand("xcodegen",["generate","-s","project.yml"],dir,5*60*1000,process.env);
   const buildLog=await runBuildCommand("xcodebuild",["-project","ZGeneratedApp.xcodeproj","-scheme","ZGeneratedApp","-sdk","iphonesimulator","-destination","generic/platform=iOS Simulator","-derivedDataPath",join(dir,"DerivedData"),"CODE_SIGNING_ALLOWED=NO","build"],dir,35*60*1000,process.env);
   const appPath=join(dir,"DerivedData","Build","Products","Debug-iphonesimulator","ZGeneratedApp.app"),info=await lstat(appPath);
