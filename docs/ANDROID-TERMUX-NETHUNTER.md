@@ -28,3 +28,18 @@ The IDE's **Install Kali Rootless** action invokes the official NetHunter Rootle
 - The NetHunter installer is downloaded from the official Kali short URL; inspect the official documentation before running it.
 
 Official documentation: https://www.kali.org/docs/nethunter/nethunter-rootless/
+
+
+## Device root and kernel diagnostics
+
+The IDE's SDK tools include **Check device root & NetHunter kernel support**. This opens Termux and reports:
+- Android device model and active kernel release (`uname -a`).
+- Whether a `su` binary exists and whether it can obtain an authorized root identity.
+- Whether the NetHunter command/rootfs is installed and whether its root shell can access kernel information.
+
+Interpretation:
+- **Rootless available** means the Kali userspace runs under PRoot. It does not grant host root.
+- **Root available** is only a prerequisite; it does not prove the device has a compatible NetHunter kernel.
+- HID, Wi-Fi injection, USB gadget and other kernel-dependent features remain unavailable unless the exact device/kernel supports them.
+
+Z Studio does not unlock bootloaders, root devices, flash kernels, or attempt privilege escalation. Device-specific kernel installation must be performed manually using the official NetHunter device documentation and only when the exact model is supported.
