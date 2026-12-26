@@ -83,6 +83,18 @@ export function analyzeZDocument(document: ZDocument): ZSemanticResult {
       own.set(property.name, property);
       inspect(property, element);
     }
+    if (element.name === "receiving data" || element.name === "sending data") {
+      for (const required of ["api service", "value", "format"]) {
+        const declaration = own.get(required);
+        if (!declaration || valueOf(declaration).length === 0) {
+          diagnostics.push(issue("Z3009", "The " + element.name + " block requires a non-empty " + required + " declaration.", element.location));
+        }
+      }
+      const format = own.get("format");
+      if (format && !/^\\.[A-Za-z0-9]{1,12}$/.test(valueOf(format))) {
+        diagnostics.push(issue("Z3014", "Data format must be a dot-prefixed format identifier such as .json, .mp4 or .png.", format.location));
+      }
+    }
     const idProperty = own.get("id");
     const id = idProperty ? valueOf(idProperty) : undefined;
     if (id && IDENTIFIER.test(id)) effectiveProperties.set(id, own);
