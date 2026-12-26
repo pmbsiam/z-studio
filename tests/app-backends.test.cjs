@@ -200,6 +200,28 @@ activity: element:#start on click task:#startTask.
  }finally{await fs.rm(root,{recursive:true,force:true});}
 });
 
+test("iOS media binding API rejects malformed runtime values without throwing",async()=>{
+ const root=await fs.mkdtemp(path.join(os.tmpdir(),"z-ios-invalid-binding-"));
+ try{
+  await fs.writeFile(path.join(root,"index.z"),`image..
+  id: hero.
+image..
+`);
+  const compiled=await compileZProject(root);
+  for(const bindings of [
+   [null],
+   [{page:"index",elementId:"hero",resourceName:42,bytes:new Uint8Array([1])}],
+   [{page:"index",elementId:"hero",resourceName:"hero.png",bytes:[137,80,78,71]}],
+   null
+  ]){
+   const result=generateZIOSProject(compiled,bindings);
+   assert.equal(result.ok,false,"invalid input must never produce an iOS project");
+   assert.equal(result.files.size,0);
+   assert.ok(result.diagnostics.some(x=>x.startsWith("ZIOS1000:")));
+  }
+ }finally{await fs.rm(root,{recursive:true,force:true});}
+});
+
 test("iOS backend rejects media extension/signature mismatch and native capability gaps",async()=>{
  const root=await fs.mkdtemp(path.join(os.tmpdir(),"z-ios-invalid-"));
  try{
