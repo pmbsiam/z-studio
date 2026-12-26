@@ -211,7 +211,8 @@ function validMedia(ext: string, bytes: Uint8Array): boolean {
     default: return false;
   }
 }
-\n/** Generates a native SwiftUI iOS app project. Media must be explicitly bound to local project assets. */
+
+/** Generates a native SwiftUI iOS app project. Media must be explicitly bound to local project assets. */
 export function generateZIOSProject(
   compiled: ZCompiledProject,
   bindings: readonly ZIOSAssetBinding[] = []
