@@ -100,6 +100,51 @@ div...
     }
 
     @Test
+    fun executesCapabilityOnlyThroughInjectedTrustedProvider() = runBlocking {
+        val program = ZMobileBehaviorProgram(
+            works = listOf(ZMobileWork("load", "fetch")),
+            tasks = listOf(ZMobileTask("fetch", "request")),
+            actions = mapOf("request" to listOf(
+                ZMobileActionStep("capability", capability = "apiGet", inputJson = "{\\"profile\\":\\"PublicApi\\",\\"path\\":\\"/items\\"}")
+            )),
+            activities = listOf(ZMobileActivity("load", "click", "fetch")),
+            transitions = emptyList()
+        )
+        var receivedCapability = ""
+        var receivedInput = ""
+        val runtime = ZMobileRuntime(program, capabilityProvider = { capability, input ->
+            receivedCapability = capability
+            receivedInput = input
+            "{\\"status\\":200}"
+        })
+        val result = runtime.dispatch("load", "click")
+        assertTrue(result.message, result.success)
+        assertEquals("apiGet", receivedCapability)
+        assertEquals("{\\"profile\\":\\"PublicApi\\",\\"path\\":\\"/items\\"}", receivedInput)
+        assertEquals("{\\"status\\":200}", result.state["capability_apiGet"])
+    }
+
+    @Test
+    fun failsClosedWhenTrustedCapabilityProviderThrows() = runBlocking {
+        val program = ZMobileBehaviorProgram(
+            works = listOf(ZMobileWork("load", "fetch")),
+            tasks = listOf(ZMobileTask("fetch", "request")),
+            actions = mapOf("request" to listOf(
+                ZMobileActionStep("capability", capability = "apiRequest", inputJson = "{}")
+            )),
+            activities = listOf(ZMobileActivity("load", "click", "fetch")),
+            transitions = emptyList()
+        )
+        val runtime = ZMobileRuntime(program, capabilityProvider = { _, _ ->
+            throw SecurityException("Plugin permission revoked")
+        })
+        val result = runtime.dispatch("load", "click")
+        assertFalse(result.success)
+        assertTrue(result.message.contains("failed", ignoreCase = true))
+        assertTrue(result.events.any { it.status == "error" })
+    }
+
+    @Test
     fun androidExporterProducesRealKotlinLineBreaks() {
         val project = ZMobileCompiler.compileProject(mapOf("index.z" to index, "home.z" to home))
         assertTrue(project.ok)
