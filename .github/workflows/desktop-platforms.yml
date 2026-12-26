@@ -66,6 +66,38 @@ jobs:
         run: npm run security:scan
       - name: Verify native package formats
         run: node scripts/verify-artifacts.mjs ${{ matrix.verify }} release
+      - name: Install and launch Linux AppImage
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          APPIMAGE="$(find release -maxdepth 1 -type f -name '*.AppImage' | head -n 1)"
+          test -n "$APPIMAGE"
+          chmod +x "$APPIMAGE"
+          xvfb-run -a "$APPIMAGE" --appimage-extract-and-run --no-sandbox > "$RUNNER_TEMP/z-appimage.log" 2>&1 &
+          APP_PID=$!
+          sleep 8
+          kill -0 "$APP_PID"
+          kill "$APP_PID" || true
+          wait "$APP_PID" || true
+          if grep -E "FATAL|Cannot open display|Error:.*MODULE_NOT_FOUND" "$RUNNER_TEMP/z-appimage.log"; then exit 1; fi
+      - name: Mount DMG and launch macOS app
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -euo pipefail
+          DMG="$(find release -maxdepth 1 -type f -name '*.dmg' | head -n 1)"
+          test -n "$DMG"
+          MOUNT="$RUNNER_TEMP/z-studio-dmg"
+          mkdir -p "$MOUNT"
+          hdiutil attach "$DMG" -nobrowse -quiet -mountpoint "$MOUNT"
+          APP="$MOUNT/Z Studio.app"
+          test -d "$APP"
+          open -n "$APP" --args --disable-gpu
+          sleep 8
+          pgrep -f "$APP/Contents/MacOS/Z Studio" >/dev/null
+          pkill -f "$APP/Contents/MacOS/Z Studio" || true
+          hdiutil detach "$MOUNT" -quiet
       - name: Upload desktop packages
         uses: actions/upload-artifact@v4
         with:
