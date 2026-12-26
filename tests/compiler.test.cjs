@@ -149,6 +149,13 @@ test("platform registry accepts an explicit native iOS adapter", () => {
   assert.equal(registry.get("ios"), adapter);
 });
 
+test("semantic analysis enforces case-sensitive canonical element and property names", () => {
+  const parsed = parseZSource("Button..\\n  Width: 40px.\\nButton..");
+  const semantic = analyzeZDocument(parsed.ast);
+  assert.ok(semantic.diagnostics.some(item => item.code === "Z3016"));
+  assert.ok(semantic.diagnostics.some(item => item.code === "Z3017"));
+});
+
 test("semantic analysis rejects conditional syntax without introducing conditional grammar", () => {
   for (const keyword of ["if", "else", "elseif", "switch", "case", "when"]) {
     const parsed = parseZSource(keyword + "\n" + keyword + "..");
