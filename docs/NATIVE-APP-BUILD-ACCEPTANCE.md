@@ -58,7 +58,7 @@ An iOS simulator build, source archive, generated Kotlin/Swift source, or succes
 - Generate a native Kotlin/Android project; no WebView.
 - Implement real native controls, media, navigation, input/data handling and supported capability adapters.
 - Any unsupported construct blocks the build with a source-linked diagnostic.
-- Build and inspect a real APK; add signed release APK/AAB as a separate protected signing flow.
+- Build and inspect a real debug APK and debug AAB in CI; add signed release APK/AAB as a separate protected signing flow.
 - Test installation and launch on emulator/device.
 
 ### Windows
