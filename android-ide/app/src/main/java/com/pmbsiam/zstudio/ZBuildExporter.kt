@@ -91,6 +91,19 @@ document.addEventListener("pointerup",event=>{const el=event.target.closest("[da
     }
     fun export(project:ZMobileProjectResult,target:String):Map<String,ByteArray> {
         require(project.ok){"Build blocked: fix compiler errors first."}
+        fun mediaElements(elements:List<ZMobileElement>):List<Pair<String,ZMobileElement>> =
+            elements.flatMap { element ->
+                listOf(element).filter { it.name.lowercase() in setOf("image","video","audio") }
+                    .map { element.property("id")?.let { id -> id to element } ?: (element.name to element) } +
+                    mediaElements(element.children)
+            }
+        val unsupportedMedia=project.pages.values.flatMap { page ->
+            mediaElements(page.elements).map { (id,element) -> page.name+":"+id+" ("+element.name+")" }
+        }
+        require(unsupportedMedia.isEmpty()) {
+            "Build blocked: media resources have no verified asset binding/native adapter yet: " +
+                unsupportedMedia.joinToString(", ") + ". No placeholder output is generated."
+        }
         require(target in setOf("web","android","windows","linux","macos")){"Unknown target."}
         val out=linkedMapOf<String,ByteArray>()
         fun put(path:String,content:String){out[path]=content.toByteArray(StandardCharsets.UTF_8)}
