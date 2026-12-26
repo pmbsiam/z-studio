@@ -195,7 +195,23 @@ extension Color {
 `;
 }
 
-/** Generates a native SwiftUI iOS app project. Media must be explicitly bound to local project assets. */
+
+function validMedia(ext: string, bytes: Uint8Array): boolean {
+  const ascii = (start: number, length: number) => String.fromCharCode(...bytes.slice(start, start + length));
+  switch (ext) {
+    case "png": return bytes.length >= 8 && bytes[0] === 0x89 && ascii(1, 3) === "PNG" && bytes[4] === 0x0d && bytes[5] === 0x0a && bytes[6] === 0x1a && bytes[7] === 0x0a;
+    case "jpg": case "jpeg": return bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+    case "gif": return bytes.length >= 6 && ["GIF87a", "GIF89a"].includes(ascii(0, 6));
+    case "webp": return bytes.length >= 12 && ascii(0, 4) === "RIFF" && ascii(8, 4) === "WEBP";
+    case "mp4": case "mov": case "m4v": case "m4a": return bytes.length >= 12 && ascii(4, 4) === "ftyp";
+    case "mp3": return bytes.length >= 3 && (ascii(0, 3) === "ID3" || (bytes[0] === 0xff && (bytes[1] & 0xe0) === 0xe0));
+    case "wav": return bytes.length >= 12 && ascii(0, 4) === "RIFF" && ascii(8, 4) === "WAVE";
+    case "aac": return bytes.length >= 2 && bytes[0] === 0xff && (bytes[1] & 0xf6) === 0xf0;
+    case "caf": return bytes.length >= 4 && ascii(0, 4) === "caff";
+    default: return false;
+  }
+}
+\n/** Generates a native SwiftUI iOS app project. Media must be explicitly bound to local project assets. */
 export function generateZIOSProject(
   compiled: ZCompiledProject,
   bindings: readonly ZIOSAssetBinding[] = []
@@ -229,6 +245,10 @@ export function generateZIOSProject(
     }
     if (!(binding.bytes instanceof Uint8Array) || binding.bytes.length === 0 || binding.bytes.length > MAX_ASSET || total + binding.bytes.length > MAX_TOTAL) {
       diagnostics.push("ZIOS1006: Media asset is empty or exceeds the 32 MiB per-file / 128 MiB total limit.");
+      continue;
+    }
+    if (!validMedia(ext, binding.bytes)) {
+      diagnostics.push("ZIOS1007: Media bytes do not match the declared resource extension: " + binding.resourceName);
       continue;
     }
     total += binding.bytes.length;
