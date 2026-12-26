@@ -145,6 +145,23 @@ div...
     }
 
     @Test
+    fun androidExportIncludesFailClosedLocalBuildPipeline() {
+        val project = ZMobileCompiler.compileProject(mapOf("index.z" to index, "home.z" to home))
+        assertTrue(project.ok)
+        val bundle = ZBuildExporter.export(project, "android")
+        val script = String(bundle.getValue("build-local.sh"), Charsets.UTF_8)
+        assertTrue(script.startsWith("#!/usr/bin/env bash"))
+        assertTrue(script.contains("set -euo pipefail"))
+        assertTrue(script.contains("ANDROID_SDK_ROOT"))
+        assertTrue(script.contains("assembleDebug"))
+        assertTrue(script.contains("test -s"))
+        assertTrue(script.contains("Z-App-debug.apk"))
+        val guide = String(bundle.getValue("BUILD.txt"), Charsets.UTF_8)
+        assertTrue(guide.contains("source ZIP"))
+        assertTrue(guide.contains("signed release"))
+    }
+
+    @Test
     fun androidExporterProducesRealKotlinLineBreaks() {
         val project = ZMobileCompiler.compileProject(mapOf("index.z" to index, "home.z" to home))
         assertTrue(project.ok)
