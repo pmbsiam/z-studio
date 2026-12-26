@@ -71,6 +71,13 @@ fun ZToolsScreen(
                     }
                 }
                 Spacer(Modifier.height(12.dp))
+                Text("Build APK on this Android device", color = Color(0xFFF1F2FA), fontWeight = FontWeight.SemiBold)
+                Text("Export the native Android project to shared Download, then run its Gradle build through Termux. JDK 17, Gradle 8.9+ and Android SDK platform 35 must be installed/configured in Termux; the IDE will not fake an APK if the toolchain is missing.",
+                    color = Color(0xFF929AAF), fontSize = 10.sp)
+                Button(onClick = { onExportTarget("android") }, enabled = project.ok, modifier = Modifier.fillMaxWidth()) {
+                    Text("Export & build APK locally")
+                }
+                Spacer(Modifier.height(10.dp))
                 Text("Export build source bundles", color = Color(0xFFF1F2FA), fontWeight = FontWeight.SemiBold)
                 listOf(
                     Triple("web", "Web ZIP", "Runnable HTML + CSS + behavior script"),
