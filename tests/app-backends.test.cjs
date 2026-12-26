@@ -91,6 +91,39 @@ div...
  }finally{await fs.rm(root,{recursive:true,force:true});}
 });
 
+test("Android backend bundles validated native image, video and audio assets",async()=>{
+ const root=await fs.mkdtemp(path.join(os.tmpdir(),"z-android-real-media-"));
+ try{
+  await fs.writeFile(path.join(root,"index.z"),`image..
+  id: logo.
+image..
+video..
+  id: clip.
+video..
+audio..
+  id: theme.
+audio..
+`);
+  const project=await loadZProject(root);
+  const png=Uint8Array.from([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a,0,0,0,0]);
+  const mp4=Uint8Array.from([0,0,0,24,0x66,0x74,0x79,0x70,0x69,0x73,0x6f,0x6d]);
+  const mp3=Uint8Array.from([0x49,0x44,0x33,4,0,0]);
+  const result=generateZAndroidProject(project,"com.example.media",[
+   {page:"index",elementId:"logo",resourceName:"brand.png",bytes:png},
+   {page:"index",elementId:"clip",resourceName:"clip.mp4",bytes:mp4},
+   {page:"index",elementId:"theme",resourceName:"theme.mp3",bytes:mp3}
+  ]);
+  assert.ok(result.files.size>0,result.diagnostics.join("\\n"));
+  const kotlin=result.files.get("app/src/main/java/com/example/media/MainActivity.kt");
+  assert.match(kotlin,/BitmapFactory.decodeStream/);
+  assert.match(kotlin,/VideoView/);
+  assert.match(kotlin,/MediaPlayer.create/);
+  assert.deepEqual([...result.files.get("app/src/main/assets/zmedia/brand.png")],[...png]);
+  assert.deepEqual([...result.files.get("app/src/main/assets/zmedia/clip.mp4")],[...mp4]);
+  assert.deepEqual([...result.files.get("app/src/main/assets/zmedia/theme.mp3")],[...mp3]);
+ }finally{await fs.rm(root,{recursive:true,force:true});}
+});
+
 test("Android backend refuses image, video and audio placeholders",async()=>{
  const root=await fs.mkdtemp(path.join(os.tmpdir(),"z-android-media-"));
  try{
