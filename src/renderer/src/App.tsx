@@ -1,5 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import Editor, { type OnMount } from "@monaco-editor/react";
+import Editor, { loader, type OnMount } from "@monaco-editor/react";
+import * as monaco from "monaco-editor";
+
+// Use the Monaco package bundled with the installer. Never fetch editor assets from a CDN.
+loader.config({ monaco });
 import type * as Monaco from "monaco-editor";
 import { Activity, Braces, ChevronDown, Code2, FileCode2, FilePlus, FolderOpen, Pencil, Plus, Save, Search, Settings2, Smartphone, Terminal, Trash2, KeyRound, UserRound, LogOut, Globe, Package, X, Link2, FileUp, FileSearch, Eye, Sparkles } from "lucide-react";
 import { registerZLanguage } from "./zLanguage";
@@ -446,7 +450,7 @@ export default function App() {
         <div className="outline"><span>OUTLINE</span><small>Structure appears here as Z parsing is added.</small></div>
       </aside>
       <section className="editor-area"><div className="tabbar"><div className="tab active"><FileCode2 size={14}/>{tab.name}{dirty&&<i>●</i>}<span className="close">×</span></div><div className="editor-tools"><span>UTF-8</span><span> Z</span></div></div>
-        <div className="editor-wrap"><Editor height="100%" language="z-language" theme="z-studio-dark" beforeMount={registerZLanguage} onMount={handleEditorMount} value={tab.content} onChange={v=>{setTab({...tab,content:v??""});setDirty(true);}} options={{fontSize:14,fontFamily:"JetBrains Mono, Consolas, monospace",minimap:{enabled:true},padding:{top:18},lineNumbers:"on",scrollBeyondLastLine:false,wordWrap:"on",automaticLayout:true,tabSize:2,renderLineHighlight:"all"}} /></div>
+        <div className="editor-wrap"><Editor height="100%" loading={<div className="editor-loading" role="status">Starting local Z editor…</div>} language="z-language" theme="z-studio-dark" beforeMount={registerZLanguage} onMount={handleEditorMount} value={tab.content} onChange={v=>{setTab({...tab,content:v??""});setDirty(true);}} options={{fontSize:14,fontFamily:"JetBrains Mono, Consolas, monospace",minimap:{enabled:true},padding:{top:18},lineNumbers:"on",scrollBeyondLastLine:false,wordWrap:"on",automaticLayout:true,tabSize:2,renderLineHighlight:"all"}} /></div>
         <div className="console" style={{height:consoleOpen?170:32}}><div className="console-head"><div onClick={()=>setConsoleOpen(!consoleOpen)}><Terminal size={14}/> OUTPUT <span className="muted">PROBLEMS&nbsp;&nbsp; DEBUG CONSOLE</span></div><button onClick={()=>setConsoleOpen(!consoleOpen)}>{consoleOpen?"−":"+"}</button></div>{consoleOpen&&<div className="console-body"><p><span className="prompt">Z Studio</span> — {status}</p><p className="muted">Compiler: {compilation.ok ? "No blocking diagnostics" : compilation.diagnostics.length + " diagnostic(s)"}</p>
           {compilation.diagnostics.map((item, index) => <p key={item.code + "-" + item.start.line + "-" + index} className="muted">{item.code} · {item.start.line}:{item.start.column} · {item.message}</p>)}
           {projectDiagnostics.map((item,index)=><p key={"project-"+index} className="muted">{item.code} · {item.start.file}:{item.start.line}:{item.start.column} · {item.message}</p>)}{lowering.diagnostics.map((item,index)=><p key={"lower-"+index} className="muted">{item.code} · {item.start.line}:{item.start.column} · {item.message}</p>)}<p className="muted">Behavior compiler: {lowering.ok ? "typed IR generated" : "IR blocked by behavior diagnostics"} · Preview runtime: {behaviorRuntime ? "ready" : "not active"}. Registered desktop capabilities: clipboardWriteText and Supabase PostgREST (project credentials required).</p></div>}</div>
