@@ -90,3 +90,25 @@ div...
   }
  }finally{await fs.rm(root,{recursive:true,force:true});}
 });
+
+test("Android backend refuses image, video and audio placeholders",async()=>{
+ const root=await fs.mkdtemp(path.join(os.tmpdir(),"z-android-media-"));
+ try{
+  for(const [name,source] of [
+   ["image",`image..
+  id: hero.
+image..`],
+   ["video",`video..
+  id: clip.
+video..`],
+   ["audio",`audio..
+  id: soundtrack.
+audio..`]
+  ]){
+   await fs.writeFile(path.join(root,"index.z"),source+"\\n");
+   const project=await loadZProject(root),result=generateZAndroidProject(project);
+   assert.equal(result.files.size,0,name+" must not produce a placeholder APK project");
+   assert.ok(result.diagnostics.some(x=>x.startsWith("Native Android build blocked:")),name+" must report a blocking native adapter diagnostic");
+  }
+ }finally{await fs.rm(root,{recursive:true,force:true});}
+});
