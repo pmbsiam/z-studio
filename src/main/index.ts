@@ -4,7 +4,7 @@ import { randomBytes } from "node:crypto";
 import { copyFile, lstat, mkdir, mkdtemp, open, readFile, readdir, realpath, rename, rm, writeFile } from "node:fs/promises";
 import { basename, dirname, extname, join, relative, resolve, sep, isAbsolute } from "node:path";
 import { homedir } from "node:os";
-import { createZWebZip, discoverZProjectWebAssets, exportZProjectWebFromDirectory, generateZAndroidProject, generateZDesktopProject, loadZProject, writeZWebExport, type ZDesktopTarget, type ZDiscoveredWebAsset, type ZWebAssetBinding } from "../compiler/node";
+import { createZWebZip, discoverZProjectWebAssets, exportZProjectWebFromDirectory, generateZAndroidProject, generateZDesktopProject, generateZIOSProject, compileZProject, loadZProject, writeZWebExport, type ZDesktopTarget, type ZDiscoveredWebAsset, type ZWebAssetBinding } from "../compiler/node";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { executeSupabaseQuery } from "./supabase-rest";
 import { createSupabasePkcePair, createSupabaseOAuthUrl, executeSupabaseAuth, type SupabaseAuthSession, type SupabaseAuthUser } from "./supabase-auth";
@@ -287,9 +287,9 @@ async function createWebExportForSender(event: Electron.IpcMainInvokeEvent, payl
   const assets = parseWebAssetBindings(raw);
   return { project, assets, result: await exportZProjectWebFromDirectory(project.root, { assets }, project.entry) };
 }
-type ZBuildTarget="web"|"android"|"windows"|"linux"|"macos";
+type ZBuildTarget="web"|"android"|"windows"|"linux"|"macos"|"ios";
 type ZBuildMode="source"|"build";
-type ZBuildEnvironment={platform:string;arch:string;node:boolean;npm:boolean;java:boolean;androidSdk:boolean;androidPlatform35:boolean;androidBuildTools35:boolean;androidReady:boolean;hostDesktopTarget:ZDesktopTarget|null;desktopReady:boolean};
+type ZBuildEnvironment={platform:string;arch:string;node:boolean;npm:boolean;java:boolean;xcode:boolean;xcodegen:boolean;androidSdk:boolean;androidPlatform35:boolean;androidBuildTools35:boolean;androidReady:boolean;hostDesktopTarget:ZDesktopTarget|null;desktopReady:boolean};
 async function pathIsDirectory(path:string){try{const x=await lstat(path);return x.isDirectory()&&!x.isSymbolicLink();}catch{return false;}}
 function commandAvailable(command:string,args:string[]):boolean{
  try{return spawnSync(command,args,{encoding:"utf8",timeout:5000,windowsHide:true,shell:process.platform==="win32"}).status===0;}catch{return false;}
@@ -306,9 +306,9 @@ async function findAndroidSdk():Promise<string|null>{
 async function getBuildEnvironment():Promise<ZBuildEnvironment>{
  const sdk=await findAndroidSdk();let platform35=false,buildTools35=false;
  if(sdk){platform35=await pathIsDirectory(join(sdk,"platforms","android-35"));try{buildTools35=(await readdir(join(sdk,"build-tools"))).some(x=>/^35\./.test(x));}catch{}}
- const java=commandAvailable("java",["-version"]),node=commandAvailable("node",["--version"]),npm=commandAvailable("npm",["--version"]);
+ const java=commandAvailable("java",["-version"]),node=commandAvailable("node",["--version"]),npm=commandAvailable("npm",["--version"]),xcode=commandAvailable("xcodebuild",["-version"]),xcodegen=commandAvailable("xcodegen",["--version"]);
  const host:ZDesktopTarget|null=process.platform==="win32"?"windows":process.platform==="linux"?"linux":process.platform==="darwin"?"macos":null;
- return{platform:process.platform,arch:process.arch,node,npm,java,androidSdk:!!sdk,androidPlatform35:platform35,androidBuildTools35:buildTools35,androidReady:!!(java&&sdk&&platform35&&buildTools35),hostDesktopTarget:host,desktopReady:!!(node&&npm&&host)};
+ return{platform:process.platform,arch:process.arch,node,npm,java,xcode,xcodegen,androidSdk:!!sdk,androidPlatform35:platform35,androidBuildTools35:buildTools35,androidReady:!!(java&&sdk&&platform35&&buildTools35),hostDesktopTarget:host,desktopReady:!!(node&&npm&&host)};
 }
 function runBuildCommand(command:string,args:string[],cwd:string,timeoutMs:number,env:NodeJS.ProcessEnv):Promise<string>{
  return new Promise((resolveBuild,reject)=>{
@@ -325,7 +325,7 @@ function runBuildCommand(command:string,args:string[],cwd:string,timeoutMs:numbe
 function validateBuildRequest(value:unknown):{target:ZBuildTarget;mode:ZBuildMode;assets:ZWebAssetBinding[]}{
  if(!value||typeof value!=="object"||Array.isArray(value))throw new Error("Invalid build request.");
  const v=value as Record<string,unknown>;
- if(!["web","android","windows","linux","macos"].includes(String(v.target)))throw new Error("Unknown build target.");
+ if(!["web","android","windows","linux","macos","ios"].includes(String(v.target)))throw new Error("Unknown build target.");
  if(v.mode!=="source"&&v.mode!=="build")throw new Error("Build mode must be source or build.");
  return{target:v.target as ZBuildTarget,mode:v.mode,assets:parseWebAssetBindings(v.assets??[])};
 }
@@ -349,6 +349,33 @@ async function getGradleWrapperBytes():Promise<Buffer>{
   try{const info=await lstat(path);if(info.isFile()&&!info.isSymbolicLink()&&info.size>1000&&info.size<2*1024*1024)return readFile(path);}catch{}
  }
  throw new Error("Gradle Wrapper is missing from this Z Studio installation. Reinstall the latest build.");
+}
+async function buildIOSProject(event:Electron.IpcMainInvokeEvent,root:string,entry:string,mode:ZBuildMode){
+ const compiled=await compileZProject(root,entry),generated=generateZIOSProject(compiled);
+ if(!generated.ok||!generated.files.size)return{ok:false,target:"ios",diagnostics:generated.diagnostics};
+ if(mode==="source"){
+  const zip=createZWebZip({files:generated.files,diagnostics:generated.diagnostics,ok:true,entry:"README.md"}),saved=await saveBuildZip(senderWindow(event),zip.bytes,"Z-iOS-SwiftUI-Project.zip");
+  return{ok:saved.saved,target:"ios",sourceProject:true,canceled:saved.canceled,fileName:saved.saved?saved.fileName:undefined,diagnostics:generated.diagnostics};
+ }
+ if(process.platform!=="darwin")return{ok:false,target:"ios",diagnostics:["iOS device and Simulator builds require macOS with Xcode. Configure a Remote Mac build worker to build from this host; this installation cannot create an IPA locally."]};
+ if(!commandAvailable("xcodebuild",["-version"]))return{ok:false,target:"ios",diagnostics:["Xcode command-line tools are unavailable. Install/activate Xcode on this Mac before building iOS."]};
+ if(!commandAvailable("xcodegen",["--version"]))return{ok:false,target:"ios",diagnostics:["XcodeGen is required to generate the native Xcode project. Install it through the managed toolchain setup, then retry."]};
+ const dir=await mkdtemp(join(app.getPath("temp"),"zstudio-ios-build-"));
+ try{
+  await writeGeneratedFiles(dir,generated.files);
+  await mkdir(join(dir,"Resources"),{recursive:true,mode:0o700});
+  const projectLog=await runBuildCommand("xcodegen",["generate","-s","project.yml"],dir,5*60*1000,process.env);
+  const buildLog=await runBuildCommand("xcodebuild",["-project","ZGeneratedApp.xcodeproj","-scheme","ZGeneratedApp","-sdk","iphonesimulator","-destination","generic/platform=iOS Simulator","-derivedDataPath",join(dir,"DerivedData"),"CODE_SIGNING_ALLOWED=NO","build"],dir,35*60*1000,process.env);
+  const appPath=join(dir,"DerivedData","Build","Products","Debug-iphonesimulator","ZGeneratedApp.app"),info=await lstat(appPath);
+  if(!info.isDirectory()||info.isSymbolicLink())throw new Error("Xcode completed but no valid iOS Simulator .app bundle was produced.");
+  const archive=join(dir,"Z-iOS-Simulator-App.zip");
+  await runBuildCommand("ditto",["-c","-k","--sequesterRsrc","--keepParent",appPath,archive],dir,5*60*1000,process.env);
+  const pick=await dialog.showSaveDialog(senderWindow(event),{defaultPath:"Z-iOS-Simulator-App.zip",filters:[{name:"iOS Simulator app bundle",extensions:["zip"]}]});
+  if(pick.canceled||!pick.filePath)return{ok:false,target:"ios",canceled:true,diagnostics:generated.diagnostics,log:(projectLog+"\n"+buildLog).slice(-6000)};
+  const target=extname(pick.filePath).toLowerCase()===".zip"?pick.filePath:pick.filePath+".zip",tmp=join(dirname(target),"."+basename(target)+"."+randomBytes(8).toString("hex")+".tmp");
+  try{await copyFile(archive,tmp);await rename(tmp,target);}catch(e){await rm(tmp,{force:true}).catch(()=>undefined);throw e;}
+  return{ok:true,target,built:true,fileName:basename(target),diagnostics:[...generated.diagnostics,"Built an unsigned iOS Simulator .app bundle. This is not a device IPA; device distribution requires Apple signing credentials."],log:(projectLog+"\n"+buildLog).slice(-6000)};
+ }finally{await rm(dir,{recursive:true,force:true});}
 }
 async function buildAndroidProject(event:Electron.IpcMainInvokeEvent,root:string,entry:string,mode:ZBuildMode){
  const project=await loadZProject(root,entry),generated=generateZAndroidProject(project);
@@ -415,6 +442,7 @@ ipcMain.handle("z:build-platform",async(event,payload:unknown)=>{
   return{ok:saved.saved,target:"web",built:saved.saved,canceled:saved.canceled,fileName:saved.saved?saved.fileName:undefined,diagnostics:web.diagnostics};
  }
  if(request.target==="android")return buildAndroidProject(event,project.root,project.entry,request.mode);
+ if(request.target==="ios")return buildIOSProject(event,project.root,project.entry,request.mode);
  return buildDesktopProject(event,project.root,project.entry,request.target,request.assets,request.mode);
 });
 ipcMain.handle("z:web-export-pick-assets", async event => {

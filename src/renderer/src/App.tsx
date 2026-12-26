@@ -1,5 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import Editor, { type OnMount } from "@monaco-editor/react";
+import Editor, { loader, type OnMount } from "@monaco-editor/react";
+import * as monaco from "monaco-editor";
+
+// Use the Monaco package bundled with the installer. Never fetch editor assets from a CDN.
+loader.config({ monaco });
 import type * as Monaco from "monaco-editor";
 import { Activity, Braces, ChevronDown, Code2, FileCode2, FilePlus, FolderOpen, Pencil, Plus, Save, Search, Settings2, Smartphone, Terminal, Trash2, KeyRound, UserRound, LogOut, Globe, Package, X, Link2, FileUp, FileSearch, Eye, Sparkles } from "lucide-react";
 import { registerZLanguage } from "./zLanguage";
@@ -63,8 +67,8 @@ type WebAssetBinding={page:string;elementId:string;sourcePath:string;outputPath:
 type WebExportReport={ok:boolean;entry:string;diagnostics:string[];files:string[];assetCount:number};
 type WebDiscoveredAsset={sourcePath:string;fileName:string;kind:"image"|"video"|"audio";size:number};
 type WebLivePreviewResult={opened:boolean;entry:string;diagnostics:string[]};
-type BuildTarget="web"|"android"|"windows"|"linux"|"macos";
-type BuildEnvironment={platform:string;arch:string;node:boolean;npm:boolean;java:boolean;androidSdk:boolean;androidPlatform35:boolean;androidBuildTools35:boolean;androidReady:boolean;hostDesktopTarget:"windows"|"linux"|"macos"|null;desktopReady:boolean};
+type BuildTarget="web"|"android"|"windows"|"linux"|"macos"|"ios";
+type BuildEnvironment={platform:string;arch:string;node:boolean;npm:boolean;java:boolean;xcode:boolean;xcodegen:boolean;androidSdk:boolean;androidPlatform35:boolean;androidBuildTools35:boolean;androidReady:boolean;hostDesktopTarget:"windows"|"linux"|"macos"|null;desktopReady:boolean};
 type BuildResult={ok:boolean;target:string;built?:boolean;sourceProject?:boolean;canceled?:boolean;fileName?:string;diagnostics:string[];log?:string;environment?:unknown};
 export default function App() {
   const [tab,setTab]=useState<FileTab>({name:"main.z",content:starter});
@@ -302,8 +306,8 @@ export default function App() {
     catch(error){setBuildResult({ok:false,target:buildTarget,diagnostics:[error instanceof Error?error.message:"Could not detect build tools."]});}
   }
   const buildIsAvailable=buildTarget==="web"||
-    (buildTarget==="android"?!!buildEnvironment?.androidReady:!!buildEnvironment?.desktopReady&&buildEnvironment?.hostDesktopTarget===buildTarget);
-  const buildArtifactLabel=buildTarget==="web"?"Web ZIP":buildTarget==="android"?"Android APK":buildTarget==="windows"?"Windows EXE":buildTarget==="linux"?"Linux AppImage":"macOS DMG";
+    (buildTarget==="android"?!!buildEnvironment?.androidReady:buildTarget==="ios"?!!buildEnvironment?.xcode&&!!buildEnvironment?.xcodegen&&buildEnvironment?.platform==="darwin":!!buildEnvironment?.desktopReady&&buildEnvironment?.hostDesktopTarget===buildTarget);
+  const buildArtifactLabel=buildTarget==="web"?"Web ZIP":buildTarget==="android"?"Android APK":buildTarget==="windows"?"Windows EXE":buildTarget==="linux"?"Linux AppImage":buildTarget==="macos"?"macOS DMG":"iOS Simulator App";
   async function executeBuild(mode:"source"|"build"){
     if(dirty)return setStatus("Save the current page before building the app.");
     if(!window.zStudio)return setStatus("The build host bridge is unavailable.");
@@ -446,7 +450,7 @@ export default function App() {
         <div className="outline"><span>OUTLINE</span><small>Structure appears here as Z parsing is added.</small></div>
       </aside>
       <section className="editor-area"><div className="tabbar"><div className="tab active"><FileCode2 size={14}/>{tab.name}{dirty&&<i>●</i>}<span className="close">×</span></div><div className="editor-tools"><span>UTF-8</span><span> Z</span></div></div>
-        <div className="editor-wrap"><Editor height="100%" language="z-language" theme="z-studio-dark" beforeMount={registerZLanguage} onMount={handleEditorMount} value={tab.content} onChange={v=>{setTab({...tab,content:v??""});setDirty(true);}} options={{fontSize:14,fontFamily:"JetBrains Mono, Consolas, monospace",minimap:{enabled:true},padding:{top:18},lineNumbers:"on",scrollBeyondLastLine:false,wordWrap:"on",automaticLayout:true,tabSize:2,renderLineHighlight:"all"}} /></div>
+        <div className="editor-wrap"><Editor height="100%" loading={<div className="editor-loading" role="status">Starting local Z editor…</div>} language="z-language" theme="z-studio-dark" beforeMount={registerZLanguage} onMount={handleEditorMount} value={tab.content} onChange={v=>{setTab({...tab,content:v??""});setDirty(true);}} options={{fontSize:14,fontFamily:"JetBrains Mono, Consolas, monospace",minimap:{enabled:true},padding:{top:18},lineNumbers:"on",scrollBeyondLastLine:false,wordWrap:"on",automaticLayout:true,tabSize:2,renderLineHighlight:"all"}} /></div>
         <div className="console" style={{height:consoleOpen?170:32}}><div className="console-head"><div onClick={()=>setConsoleOpen(!consoleOpen)}><Terminal size={14}/> OUTPUT <span className="muted">PROBLEMS&nbsp;&nbsp; DEBUG CONSOLE</span></div><button onClick={()=>setConsoleOpen(!consoleOpen)}>{consoleOpen?"−":"+"}</button></div>{consoleOpen&&<div className="console-body"><p><span className="prompt">Z Studio</span> — {status}</p><p className="muted">Compiler: {compilation.ok ? "No blocking diagnostics" : compilation.diagnostics.length + " diagnostic(s)"}</p>
           {compilation.diagnostics.map((item, index) => <p key={item.code + "-" + item.start.line + "-" + index} className="muted">{item.code} · {item.start.line}:{item.start.column} · {item.message}</p>)}
           {projectDiagnostics.map((item,index)=><p key={"project-"+index} className="muted">{item.code} · {item.start.file}:{item.start.line}:{item.start.column} · {item.message}</p>)}{lowering.diagnostics.map((item,index)=><p key={"lower-"+index} className="muted">{item.code} · {item.start.line}:{item.start.column} · {item.message}</p>)}<p className="muted">Behavior compiler: {lowering.ok ? "typed IR generated" : "IR blocked by behavior diagnostics"} · Preview runtime: {behaviorRuntime ? "ready" : "not active"}. Registered desktop capabilities: clipboardWriteText and Supabase PostgREST (project credentials required).</p></div>}</div>
@@ -460,7 +464,7 @@ export default function App() {
       <p className="web-export-intro">Build the saved Z project for a target platform. Run App uses the sandboxed preview; native builds require the matching local toolchain.</p>
       <div className="build-target-grid">
         <label>Target platform<select value={buildTarget} onChange={e=>{setBuildTarget(e.target.value as BuildTarget);setBuildResult(null);}}>
-          <option value="windows">Windows · EXE</option><option value="android">Android · APK</option><option value="web">Web · ZIP</option><option value="linux">Linux · AppImage</option><option value="macos">macOS · DMG</option>
+          <option value="windows">Windows · EXE</option><option value="android">Android · APK</option><option value="web">Web · ZIP</option><option value="linux">Linux · AppImage</option><option value="macos">macOS · DMG</option><option value="ios">iOS · Simulator App</option>
         </select></label>
         <div className="build-target-summary"><span>OUTPUT</span><b>{buildArtifactLabel}</b><span>HOST</span><b>{buildEnvironment?.platform??"Detecting…"} · {buildEnvironment?.arch??""}</b></div>
       </div>
@@ -473,9 +477,9 @@ export default function App() {
             <span>Java <b className={buildEnvironment.java?"web-ok":"web-failed"}>{buildEnvironment.java?"Available":"Missing"}</b></span>
             <span>Android SDK <b className={buildEnvironment.androidSdk?"web-ok":"web-failed"}>{buildEnvironment.androidSdk?"Found":"Missing"}</b></span>
             <span>Android Platform 35 <b className={buildEnvironment.androidPlatform35?"web-ok":"web-failed"}>{buildEnvironment.androidPlatform35?"Found":"Missing"}</b></span>
-            <span>Android Build Tools 35 <b className={buildEnvironment.androidBuildTools35?"web-ok":"web-failed"}>{buildEnvironment.androidBuildTools35?"Found":"Missing"}</b></span>
+            <span>Android Build Tools 35 <b className={buildEnvironment.androidBuildTools35?"web-ok":"web-failed"}>{buildEnvironment.androidBuildTools35?"Found":"Missing"}</b></span>{buildTarget==="ios"&&<><span>Xcode <b className={buildEnvironment.xcode?"web-ok":"web-failed"}>{buildEnvironment.xcode?"Found":"Missing"}</b></span><span>XcodeGen <b className={buildEnvironment.xcodegen?"web-ok":"web-failed"}>{buildEnvironment.xcodegen?"Found":"Missing"}</b></span></>}
           </div>
-          <small className="build-explanation">{buildTarget==="web"?"Web ZIP can be exported from any supported host.":buildTarget==="android"?(buildEnvironment.androidReady?"Android APK build is available on this computer.":"Install JDK 17, Android SDK Platform 35 and Build Tools 35.x. You can still export a native project ZIP."):(buildEnvironment.hostDesktopTarget===buildTarget&&buildEnvironment.desktopReady?"This computer can build the selected native desktop package.":"Native EXE/AppImage/DMG output requires Node.js/npm and a matching Windows/Linux/macOS host. You can export its project ZIP here.")}</small>
+          <small className="build-explanation">{buildTarget==="web"?"Web ZIP can be exported from any supported host.":buildTarget==="android"?(buildEnvironment.androidReady?"Android APK build is available on this computer.":"Android build needs JDK 17 and Android SDK Platform 35 with Build Tools 35.x."):buildTarget==="ios"?(buildEnvironment.platform!=="darwin"?"iOS builds require macOS/Xcode; export the SwiftUI project ZIP or configure a Remote Mac worker.":!buildEnvironment.xcode?"Xcode is missing on this Mac.":!buildEnvironment.xcodegen?"XcodeGen is missing; install it before building.":"This Mac can build an unsigned iOS Simulator app. Device IPA export needs Apple signing credentials."):(buildEnvironment.hostDesktopTarget===buildTarget&&buildEnvironment.desktopReady?"This computer can build the selected native desktop package.":"Native EXE/AppImage/DMG output requires a matching Windows/Linux/macOS host. Export the project ZIP to build on the matching host.")}</small>
         </> : <small className="build-explanation">Checking host tools…</small>}
       </div>
       <div className="build-actions">
@@ -488,7 +492,7 @@ export default function App() {
         {buildResult.diagnostics.map((message,index)=><div className="web-diagnostic" key={index}><span>BUILD</span>{message}</div>)}
         {buildResult.log&&<details className="build-log"><summary>Build log</summary><pre>{buildResult.log}</pre></details>}
       </div>}
-      <small className="web-export-footnote">Android generates native Kotlin Views for basic containers, text, buttons and inputs. Images use placeholders; video/audio and unimplemented native capabilities are reported. APK is a debug build, not a signed Play Store release. macOS DMG is unsigned unless configured on macOS.</small>
+      <small className="web-export-footnote">Android generates native Kotlin Views for supported controls; unsupported media/capabilities are diagnosed. APK is a debug build, not a signed Play Store release. iOS output is a native SwiftUI Simulator app bundle, not a device IPA; signed IPA requires Apple credentials. macOS DMG is unsigned unless configured on macOS.</small>
     </section></div>}
     {webExportOpen&&<div className="secrets-overlay"><section className="secrets-dialog web-export-dialog" role="dialog" aria-modal="true" aria-labelledby="web-export-title">
       <header><Globe size={17}/><b id="web-export-title">WEB EXPORT</b><button type="button" onClick={()=>setWebExportOpen(false)} aria-label="Close Web Export"><X size={16}/></button></header>

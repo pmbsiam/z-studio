@@ -15,6 +15,9 @@ export type ZSemanticResult = {
 const IDENTIFIER = /^[A-Za-z][A-Za-z0-9]*$/;
 const POSITION_VALUES = new Set(["left", "right", "top", "bottom", "center", "top left", "top right", "bottom left", "bottom right"]);
 const DIMENSION = /^(?:\d+(?:\.\d+)?)(?:px|cm|in|%)?$/;
+const CONDITIONAL_KEYWORDS = new Set(["if", "else", "elseif", "switch", "case", "when"]);
+const CANONICAL_ELEMENTS = new Set(["div", "container", "button", "text", "h1", "h2", "h3", "p", "label", "span", "input", "image", "video", "audio", "receiving data", "sending data"]);
+const CANONICAL_PROPERTIES = new Set(["id", "text", "value", "placeholder", "width", "height", "position", "time", "background", "color", "font size", "padding", "margin top", "margin bottom", "border radius", "arrangement", "orientation", "file", "act as", "act changer", "work", "task", "action", "activity", "api service", "format", "error", "click", "target", "api key", "secret", "password", "access token", "refresh token", "client secret", "private key", "service role key", "credential"]);
 
 function issue(code: string, message: string, location: ZPosition): ZDiagnostic {
   return { code, severity: "error", message, start: location,
@@ -38,6 +41,12 @@ export function analyzeZDocument(document: ZDocument): ZSemanticResult {
   const pageTransitions: ZPageTransitionDeclaration[] = [];
 
   const inspect = (property: ZProperty, owner?: ZElement): void => {
+    if (CONDITIONAL_KEYWORDS.has(property.name.toLowerCase())) {
+      diagnostics.push(issue("Z3015", "Conditional-language properties are not part of the Z language specification.", property.location));
+    }
+    if (CANONICAL_PROPERTIES.has(property.name.toLowerCase()) && !CANONICAL_PROPERTIES.has(property.name)) {
+      diagnostics.push(issue("Z3017", "Property names are case-sensitive; use the exact lowercase spelling.", property.location));
+    }
     const value = valueOf(property);
     if (property.name === "id") {
       if (!owner) diagnostics.push(issue("Z3007", "An element ID must be declared inside an element.", property.location));
@@ -78,10 +87,28 @@ export function analyzeZDocument(document: ZDocument): ZSemanticResult {
   };
 
   const visit = (element: ZElement): void => {
+    if (CONDITIONAL_KEYWORDS.has(element.name.toLowerCase())) {
+      diagnostics.push(issue("Z3015", "Conditional-language elements are not part of the Z language specification.", element.location));
+    }
+    if (CANONICAL_ELEMENTS.has(element.name.toLowerCase()) && !CANONICAL_ELEMENTS.has(element.name)) {
+      diagnostics.push(issue("Z3016", "Element names are case-sensitive; use the canonical lowercase spelling.", element.location));
+    }
     const own = new Map<string, ZProperty>();
     for (const property of element.properties) {
       own.set(property.name, property);
       inspect(property, element);
+    }
+    if (element.name === "receiving data" || element.name === "sending data") {
+      for (const required of ["api service", "value", "format"]) {
+        const declaration = own.get(required);
+        if (!declaration || valueOf(declaration).length === 0) {
+          diagnostics.push(issue("Z3009", "The " + element.name + " block requires a non-empty " + required + " declaration.", element.location));
+        }
+      }
+      const format = own.get("format");
+      if (format && !/^\.[A-Za-z0-9]{1,12}$/.test(valueOf(format))) {
+        diagnostics.push(issue("Z3014", "Data format must be a dot-prefixed format identifier such as .json, .mp4 or .png.", format.location));
+      }
     }
     const idProperty = own.get("id");
     const id = idProperty ? valueOf(idProperty) : undefined;

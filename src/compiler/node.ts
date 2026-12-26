@@ -10,5 +10,7 @@ export { exportZProjectWeb,exportZProjectWebFromDirectory,writeZWebExport,create
 export type { ZWebExport,ZWebExportOptions,ZWebAssetBinding,ZWebZip,ZDiscoveredWebAsset } from "./backends/web";
 export { generateZAndroidProject } from "./backends/android";
 export { generateZDesktopProject } from "./backends/desktop";
+export { generateZIOSProject } from "./backends/ios";
+export type { ZIOSProject, ZIOSAssetBinding } from "./backends/ios";
 export type { ZAndroidProject } from "./backends/android";
 export type { ZDesktopProject,ZDesktopTarget } from "./backends/desktop";

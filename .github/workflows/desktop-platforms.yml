@@ -9,6 +9,7 @@ on:
       - "package-lock.json"
       - "electron.vite.config.*"
       - "tsconfig*.json"
+      - "scripts/verify-artifacts.mjs"
       - ".github/workflows/desktop-platforms.yml"
   pull_request:
     branches: [main]
@@ -19,6 +20,7 @@ on:
       - "package-lock.json"
       - "electron.vite.config.*"
       - "tsconfig*.json"
+      - "scripts/verify-artifacts.mjs"
       - ".github/workflows/desktop-platforms.yml"
   workflow_dispatch:
 permissions:
@@ -35,9 +37,11 @@ jobs:
           - os: ubuntu-latest
             target: Linux
             script: dist:linux
+            verify: linux
           - os: macos-latest
             target: macOS
             script: dist:mac
+            verify: macos
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     steps:
@@ -57,16 +61,52 @@ jobs:
           npx playwright install chromium
           npm test
       - name: Build native desktop packages
-        if: github.event_name != 'pull_request'
         run: npm run ${{ matrix.script }}
-      - name: Build app without packaging (pull requests)
-        if: github.event_name == 'pull_request'
-        run: npm run build
       - name: Scan packaged artifacts
-        if: github.event_name != 'pull_request'
         run: npm run security:scan
+      - name: Verify native package formats
+        run: node scripts/verify-artifacts.mjs ${{ matrix.verify }} release
+      - name: Install and launch Linux AppImage
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          APPIMAGE="$(find release -maxdepth 1 -type f -name '*.AppImage' | head -n 1)"
+          test -n "$APPIMAGE"
+          chmod +x "$APPIMAGE"
+          xvfb-run -a "$APPIMAGE" --appimage-extract-and-run --no-sandbox > "$RUNNER_TEMP/z-appimage.log" 2>&1 &
+          APP_PID=$!
+          sleep 8
+          kill -0 "$APP_PID"
+          kill "$APP_PID" || true
+          wait "$APP_PID" || true
+          if grep -E "FATAL|Cannot open display|Error:.*MODULE_NOT_FOUND" "$RUNNER_TEMP/z-appimage.log"; then exit 1; fi
+      - name: Mount DMG and launch macOS app
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -euo pipefail
+          DMG="$(find release -maxdepth 1 -type f -name '*.dmg' | head -n 1)"
+          test -n "$DMG"
+          MOUNT="$RUNNER_TEMP/z-studio-dmg"
+          mkdir -p "$MOUNT"
+          hdiutil attach "$DMG" -nobrowse -quiet -mountpoint "$MOUNT"
+          APP="$MOUNT/Z Studio.app"
+          test -d "$APP"
+          "$APP/Contents/MacOS/Z Studio" --disable-gpu > "$RUNNER_TEMP/z-macos-open.log" 2>&1 &
+          APP_PID=$!
+          sleep 10
+          APP_STATE="$(ps -p "$APP_PID" -o stat= 2>/dev/null | tr -d ' ' || true)"
+          if [ -z "$APP_STATE" ] || [[ "$APP_STATE" == Z* ]]; then
+            cat "$RUNNER_TEMP/z-macos-open.log" || true
+            wait "$APP_PID" || true
+            echo "The packaged macOS executable did not remain running after launch."
+            exit 1
+          fi
+          kill "$APP_PID" || true
+          wait "$APP_PID" || true
+          hdiutil detach "$MOUNT" -quiet
       - name: Upload desktop packages
-        if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@v4
         with:
           name: Z-Studio-${{ matrix.target }}

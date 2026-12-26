@@ -2,6 +2,7 @@ package com.pmbsiam.zstudio
 
 import android.content.Intent
 import android.net.Uri
+import android.provider.DocumentsContract
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -122,6 +123,30 @@ class MainActivity : ComponentActivity() {
                 onBackground = TextMain, onSurface = TextMain
             )) { ZStudioApp() }
         }
+    }
+}
+
+private fun sendTermuxCommand(context: android.content.Context, command: String, interactive: Boolean = true): Boolean {
+    val launch = context.packageManager.getLaunchIntentForPackage("com.termux")
+    if (launch == null) {
+        Toast.makeText(context, "Install Termux from the official NetHunter store first.", Toast.LENGTH_LONG).show()
+        return false
+    }
+    return try {
+        val intent = Intent("com.termux.RUN_COMMAND").apply {
+            setClassName("com.termux", "com.termux.app.RunCommandService")
+            putExtra("com.termux.RUN_COMMAND_PATH", "/data/data/com.termux/files/usr/bin/bash")
+            putExtra("com.termux.RUN_COMMAND_ARGUMENTS", arrayOf("-lc", command))
+            putExtra("com.termux.RUN_COMMAND_WORKDIR", "/data/data/com.termux/files/home")
+            putExtra("com.termux.RUN_COMMAND_BACKGROUND", !interactive)
+            putExtra("com.termux.RUN_COMMAND_SESSION_ACTION", "0")
+        }
+        context.startService(intent)
+        true
+    } catch (error: Exception) {
+        context.startActivity(launch)
+        Toast.makeText(context, "Termux opened. Enable RUN_COMMAND permission and allow-external-apps, then retry.", Toast.LENGTH_LONG).show()
+        false
     }
 }
 
@@ -470,6 +495,32 @@ private fun ZStudioApp() {
             } ?: error("Unable to write build source bundle")
             status = pendingBuildTarget.uppercase() + " source bundle exported"
             Toast.makeText(context, status, Toast.LENGTH_LONG).show()
+            if (pendingBuildTarget == "android") {
+                val documentId = runCatching { DocumentsContract.getDocumentId(uri) }.getOrNull()
+                require(uri.authority == "com.android.externalstorage.documents" &&
+                    documentId != null && documentId.startsWith("primary:Download/")) {
+                    "Save the Android source ZIP inside shared storage / Download so Termux can access it."
+                }
+                val relativePath = documentId!!.removePrefix("primary:")
+                require(relativePath.startsWith("Download/") && relativePath.split('/').none { it == ".." || it.isBlank() }) {
+                    "Only a normal file inside shared Download can be passed to Termux."
+                }
+                val shellQuote: (String) -> String = { "'" + it.replace("'", "'\\''") + "'" }
+                val termuxHome = "${'$'}HOME"
+                val projectPath = termuxHome + "/zstudio-build/" + currentProject
+                val sourcePath = termuxHome + "/storage/shared/" + relativePath
+                val command = listOf(
+                    "termux-setup-storage",
+                    "pkg install -y unzip openjdk-17 gradle",
+                    "mkdir -p " + shellQuote(projectPath),
+                    "unzip -o " + shellQuote(sourcePath) + " -d " + shellQuote(projectPath),
+                    "cd " + shellQuote(projectPath) + " && bash build-local.sh && cp release/Z-App-debug.apk " +
+                        shellQuote(termuxHome + "/storage/shared/Download/Z-App-debug.apk") +
+                        " && echo 'APK output: Download/Z-App-debug.apk'"
+                ).joinToString(" && ")
+                status = "Source exported. Starting Termux local APK build; SDK platform 35 must be configured there."
+                if (sendTermuxCommand(context, command, true)) status = "Build command sent to Termux. Check Termux for dependency installation and APK result."
+            }
         }.onFailure { Toast.makeText(context, it.message ?: "Build export failed", Toast.LENGTH_LONG).show() }
     }
     val importPlugin = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
@@ -775,6 +826,12 @@ private fun ZStudioApp() {
                         } else status = "Invalid SDK package selection"
                     },
                     onOpenKali = { openTermux() },
+                    onCheckNetHunter = {
+                        runTermuxCommand(
+                            "echo '=== DEVICE ==='; getprop ro.product.model; echo '=== KERNEL ==='; uname -a; echo '=== ROOT ==='; if command -v su >/dev/null 2>&1; then su -c id 2>&1 || echo 'su exists but root authorization unavailable'; else echo 'No su binary'; fi; echo '=== NETHUNTER ==='; if command -v nethunter >/dev/null 2>&1; then nethunter -r -- uname -a 2>&1 || echo 'Rootless Kali exists; privileged NetHunter access unavailable'; else echo 'NetHunter rootfs not installed'; fi; echo '=== END ==='",
+                            true
+                        )
+                    },
                     onImportPlugin = { importPlugin.launch(arrayOf("application/zip", "application/octet-stream")) }
                 )
                 "Terminal" -> TerminalScreen(

@@ -1,0 +1,222 @@
+{
+  "schemaVersion": 1,
+  "product": "Z Studio",
+  "policy": "uncapped-size",
+  "note": "Requirements inventory only. app-bundled means code/runtime is part of the Z Studio application package; it does not mean a standalone external SDK is bundled. External tools are not marked bundled until path, SHA-256, license metadata and smoke-test evidence exist.",
+  "targets": {
+    "web": {
+      "artifact": [
+        "zip",
+        "deployable-static-site"
+      ],
+      "host": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "components": [
+        {
+          "id": "z-compiler-runtime",
+          "required": true,
+          "delivery": "app-bundled"
+        },
+        {
+          "id": "node-runtime",
+          "required": true,
+          "delivery": "bundled-or-managed"
+        },
+        {
+          "id": "browser-test-runtime",
+          "required": false,
+          "delivery": "managed"
+        },
+        {
+          "id": "hosting-provider-auth",
+          "required": false,
+          "delivery": "connected-provider"
+        }
+      ]
+    },
+    "android": {
+      "artifact": [
+        "apk",
+        "aab"
+      ],
+      "host": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "components": [
+        {
+          "id": "jdk-17",
+          "required": true,
+          "delivery": "bundled-or-managed"
+        },
+        {
+          "id": "gradle-wrapper-8.9",
+          "required": true,
+          "delivery": "app-bundled"
+        },
+        {
+          "id": "android-sdk-platform-35",
+          "required": true,
+          "delivery": "bundled-or-managed"
+        },
+        {
+          "id": "android-build-tools-35",
+          "required": true,
+          "delivery": "bundled-or-managed"
+        },
+        {
+          "id": "android-platform-tools",
+          "required": true,
+          "delivery": "bundled-or-managed"
+        },
+        {
+          "id": "android-emulator-system-image",
+          "required": false,
+          "delivery": "optional-managed"
+        }
+      ],
+      "credentials": [
+        "user-owned-android-signing-key"
+      ]
+    },
+    "windows": {
+      "artifact": [
+        "exe-installer",
+        "portable-exe"
+      ],
+      "host": [
+        "windows"
+      ],
+      "components": [
+        {
+          "id": "z-compiler-runtime",
+          "required": true,
+          "delivery": "app-bundled"
+        },
+        {
+          "id": "electron-runtime",
+          "required": true,
+          "delivery": "app-bundled"
+        },
+        {
+          "id": "windows-packager",
+          "required": true,
+          "delivery": "app-bundled"
+        }
+      ],
+      "credentials": [
+        "optional-authenticode-certificate"
+      ]
+    },
+    "macos": {
+      "artifact": [
+        "dmg",
+        "app"
+      ],
+      "host": [
+        "macos"
+      ],
+      "components": [
+        {
+          "id": "z-compiler-runtime",
+          "required": true,
+          "delivery": "app-bundled"
+        },
+        {
+          "id": "electron-runtime",
+          "required": true,
+          "delivery": "app-bundled"
+        },
+        {
+          "id": "xcode-command-line-tools",
+          "required": true,
+          "delivery": "host-managed"
+        }
+      ],
+      "credentials": [
+        "optional-developer-id-certificate",
+        "notarization-credentials"
+      ]
+    },
+    "linux": {
+      "artifact": [
+        "appimage",
+        "deb",
+        "rpm"
+      ],
+      "host": [
+        "linux"
+      ],
+      "components": [
+        {
+          "id": "z-compiler-runtime",
+          "required": true,
+          "delivery": "app-bundled"
+        },
+        {
+          "id": "electron-runtime",
+          "required": true,
+          "delivery": "app-bundled"
+        },
+        {
+          "id": "linux-packager",
+          "required": true,
+          "delivery": "host-managed"
+        }
+      ]
+    },
+    "ios": {
+      "artifact": [
+        "ipa",
+        "simulator-app"
+      ],
+      "host": [
+        "macos",
+        "remote-mac"
+      ],
+      "components": [
+        {
+          "id": "z-compiler-runtime",
+          "required": true,
+          "delivery": "app-bundled"
+        },
+        {
+          "id": "swiftui-backend",
+          "required": true,
+          "delivery": "app-bundled"
+        },
+        {
+          "id": "xcode",
+          "required": true,
+          "delivery": "host-managed"
+        },
+        {
+          "id": "ios-sdk",
+          "required": true,
+          "delivery": "host-managed"
+        }
+      ],
+      "credentials": [
+        "apple-distribution-certificate",
+        "provisioning-profile",
+        "apple-team-id"
+      ],
+      "constraints": [
+        "Xcode and iOS SDK are Apple-hosted/macOS-only; never claim local iOS builds from non-Mac hosts."
+      ]
+    }
+  },
+  "verification": {
+    "requireSha256": true,
+    "requireLicenseMetadata": true,
+    "requireVersionProbe": true,
+    "requireArtifactInspection": true,
+    "requireInstallLaunchSmokeTest": true,
+    "failOnMissingRequiredComponent": true,
+    "failOnUnsupportedCapability": true
+  }
+}

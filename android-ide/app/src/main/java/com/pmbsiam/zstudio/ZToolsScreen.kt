@@ -32,6 +32,7 @@ fun ZToolsScreen(
     onExportTarget: (String) -> Unit,
     onInstallPackages: (List<String>) -> Unit,
     onOpenKali: () -> Unit,
+    onCheckNetHunter: () -> Unit,
     onImportPlugin: () -> Unit
 ) {
     var tab by remember { mutableStateOf("Build") }
@@ -71,6 +72,13 @@ fun ZToolsScreen(
                     }
                 }
                 Spacer(Modifier.height(12.dp))
+                Text("Build APK on this Android device", color = Color(0xFFF1F2FA), fontWeight = FontWeight.SemiBold)
+                Text("Export the native Android project to shared Download, then run its Gradle build through Termux. JDK 17, Gradle 8.9+ and Android SDK platform 35 must be installed/configured in Termux; the IDE will not fake an APK if the toolchain is missing.",
+                    color = Color(0xFF929AAF), fontSize = 10.sp)
+                Button(onClick = { onExportTarget("android") }, enabled = project.ok, modifier = Modifier.fillMaxWidth()) {
+                    Text("Export & build APK locally")
+                }
+                Spacer(Modifier.height(10.dp))
                 Text("Export build source bundles", color = Color(0xFFF1F2FA), fontWeight = FontWeight.SemiBold)
                 listOf(
                     Triple("web", "Web ZIP", "Runnable HTML + CSS + behavior script"),
@@ -122,6 +130,10 @@ fun ZToolsScreen(
                 OutlinedButton(onClick = onOpenKali, enabled = termuxInstalled, modifier = Modifier.fillMaxWidth()) {
                     Text("Open Kali NetHunter terminal")
                 }
+                OutlinedButton(onClick = onCheckNetHunter, enabled = termuxInstalled, modifier = Modifier.fillMaxWidth()) {
+                    Text("Check device root & NetHunter kernel support")
+                }
+                Text("This diagnostic runs in Termux and reports the active kernel, root availability and NetHunter rootfs status. It does not root the device or flash a kernel.", color = Color(0xFF929AAF), fontSize = 10.sp)
                 Text("The full Android SDK/build-tools and emulator are not bundled or installed by this mobile package manager. Windows EXE, Linux AppImage/DEB and macOS DMG builds must run on their respective host environments.",
                     color = Color(0xFF929AAF), fontSize = 10.sp)
             }
