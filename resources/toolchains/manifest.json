@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "product": "Z Studio",
   "policy": "uncapped-size",
-  "note": "Requirements inventory only. A component is not considered bundled until its package file exists, its hash is verified, and a build smoke test consumes it.",
+  "note": "Requirements inventory only. app-bundled means code/runtime is part of the Z Studio application package; it does not mean a standalone external SDK is bundled. External tools are not marked bundled until path, SHA-256, license metadata and smoke-test evidence exist.",
   "targets": {
     "web": {
       "artifact": [
@@ -18,7 +18,7 @@
         {
           "id": "z-compiler-runtime",
           "required": true,
-          "delivery": "bundled"
+          "delivery": "app-bundled"
         },
         {
           "id": "node-runtime",
@@ -56,7 +56,7 @@
         {
           "id": "gradle-wrapper-8.9",
           "required": true,
-          "delivery": "bundled"
+          "delivery": "app-bundled"
         },
         {
           "id": "android-sdk-platform-35",
@@ -95,17 +95,17 @@
         {
           "id": "z-compiler-runtime",
           "required": true,
-          "delivery": "bundled"
+          "delivery": "app-bundled"
         },
         {
           "id": "electron-runtime",
           "required": true,
-          "delivery": "bundled"
+          "delivery": "app-bundled"
         },
         {
           "id": "windows-packager",
           "required": true,
-          "delivery": "bundled"
+          "delivery": "app-bundled"
         }
       ],
       "credentials": [
@@ -124,12 +124,12 @@
         {
           "id": "z-compiler-runtime",
           "required": true,
-          "delivery": "bundled"
+          "delivery": "app-bundled"
         },
         {
           "id": "electron-runtime",
           "required": true,
-          "delivery": "bundled"
+          "delivery": "app-bundled"
         },
         {
           "id": "xcode-command-line-tools",
@@ -155,12 +155,12 @@
         {
           "id": "z-compiler-runtime",
           "required": true,
-          "delivery": "bundled"
+          "delivery": "app-bundled"
         },
         {
           "id": "electron-runtime",
           "required": true,
-          "delivery": "bundled"
+          "delivery": "app-bundled"
         },
         {
           "id": "linux-packager",
@@ -182,12 +182,12 @@
         {
           "id": "z-compiler-runtime",
           "required": true,
-          "delivery": "bundled"
+          "delivery": "app-bundled"
         },
         {
           "id": "swiftui-backend",
           "required": true,
-          "delivery": "bundled"
+          "delivery": "app-bundled"
         },
         {
           "id": "xcode",
