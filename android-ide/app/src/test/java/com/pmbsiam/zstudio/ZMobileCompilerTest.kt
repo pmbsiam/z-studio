@@ -113,12 +113,12 @@ div...
     @Test
     fun refusesMediaPlaceholdersInEveryExportTarget() {
         val media = listOf(
-            "image" to "image..\\n  id: hero.\\nimage..",
-            "video" to "video..\\n  id: clip.\\nvideo..",
-            "audio" to "audio..\\n  id: soundtrack.\\naudio.."
+            "image" to "image..\n  id: hero.\nimage..",
+            "video" to "video..\n  id: clip.\nvideo..",
+            "audio" to "audio..\n  id: soundtrack.\naudio.."
         )
         media.forEach { (name, element) ->
-            val source = "file: #home.\\n" + element
+            val source = "file: #home.\n" + element
             val project = ZMobileCompiler.compileProject(mapOf("index.z" to source))
             assertTrue(name + " fixture should compile before backend validation: " + project.diagnostics.joinToString { it.message }, project.ok)
             listOf("web", "android", "windows", "linux", "macos").forEach { target ->
