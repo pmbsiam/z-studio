@@ -36,6 +36,8 @@ jobs:
           node-version: 22
       - name: Install Node dependencies
         run: npm install --no-audit --no-fund
+      - name: Install Chromium for browser tests
+        run: npx playwright install chromium
       - name: Type-check and run compiler/backend tests
         run: |
           npm run typecheck
