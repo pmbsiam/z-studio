@@ -35,6 +35,8 @@ jobs:
         run: npm run security:scan
       - name: Verify Windows executable formats
         run: node scripts/verify-artifacts.mjs windows release
+      - name: Test local Monaco editor and Windows pointer hit targets
+        run: node scripts/windows-ui-smoke.cjs
       - name: Install and launch packaged Windows IDE
         shell: pwsh
         run: |
