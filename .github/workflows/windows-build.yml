@@ -35,6 +35,19 @@ jobs:
         run: npm run security:scan
       - name: Verify Windows executable formats
         run: node scripts/verify-artifacts.mjs windows release
+      - name: Install and launch packaged Windows IDE
+        shell: pwsh
+        run: |
+          $installer = Get-ChildItem release -Filter "*Setup.exe" | Select-Object -First 1
+          if (-not $installer) { throw "NSIS installer was not produced." }
+          $install = Start-Process -FilePath $installer.FullName -ArgumentList "/S" -Wait -PassThru
+          if ($install.ExitCode -ne 0) { throw "Silent installer failed with exit code $($install.ExitCode)." }
+          $app = Get-ChildItem "$env:LOCALAPPDATA\Programs" -Filter "Z Studio.exe" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $app) { throw "Installed Z Studio executable was not found." }
+          $process = Start-Process -FilePath $app.FullName -ArgumentList "--disable-gpu" -PassThru
+          Start-Sleep -Seconds 8
+          if ($process.HasExited) { throw "Z Studio exited during launch smoke test." }
+          Stop-Process -Id $process.Id -Force
       - name: Upload Windows packages
         uses: actions/upload-artifact@v4
         with:
