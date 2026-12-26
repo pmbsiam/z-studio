@@ -17,7 +17,7 @@ The first deliverable is the Z Studio IDE application itself on supported deskto
 | Windows | .exe installer and portable .exe | Windows runner, Node/Electron toolchain | Authenticode signing for trusted public distribution; unsigned builds must be labelled |
 | macOS | .dmg (and optional .zip) | macOS runner, Xcode command line tools | Developer ID signing + notarization for public distribution |
 | Android | installable .apk and release .aab | JDK 17, Android SDK/Gradle | Debug APK for testing; release APK/AAB must be signed with a user-controlled upload/release key |
-| iOS | .ipa | macOS runner, Xcode, iOS SDK | Apple Distribution certificate + provisioning profile; signing credentials supplied by the owner |
+| iOS | native SwiftUI Simulator `.app` bundle (development); signed `.ipa` (device distribution) | macOS runner, Xcode, iOS SDK, XcodeGen | Apple Distribution certificate + provisioning profile for device IPA; signing credentials supplied by the owner |
 | Web | ZIP containing HTML/CSS/JS/assets | Any supported desktop host | Not applicable |
 
 An iOS simulator build, source archive, generated Kotlin/Swift source, or successful compilation without the expected artifact is not a passing target build.
@@ -29,7 +29,7 @@ An iOS simulator build, source archive, generated Kotlin/Swift source, or succes
 3. Run semantic analysis and project-wide symbol/file resolution.
 4. Preview using the same behavior/runtime contract as exported targets.
 5. Bind local media assets and validate paths, sizes and MIME types.
-6. Choose Web, Android, Windows, macOS or iOS.
+6. Choose Web, Android, Windows, macOS, Linux or iOS.
 7. Choose Build (artifact) or Export Source (project archive); never conflate the two.
 8. Show toolchain readiness, missing signing inputs, progress, compiler diagnostics and build logs.
 9. Verify the output exists, is non-empty, has the expected extension and passes platform-specific inspection before reporting success.
@@ -73,9 +73,9 @@ An iOS simulator build, source archive, generated Kotlin/Swift source, or succes
 
 ### iOS
 - Implement a dedicated native Swift/SwiftUI backend; do not label a web archive or Android project as iOS output.
-- Map Z layout, controls, media, navigation, activities and capability permissions to native iOS equivalents.
-- Build with Xcode on macOS and produce an IPA.
-- Public/device distribution requires owner-provided Apple signing certificate and provisioning profile. Without them, report an unsigned/simulator-only build honestly; do not claim a distributable IPA.
+- Map supported Z layout, controls, media, navigation and activities to native iOS equivalents; missing media bindings and unsupported capabilities must block with diagnostics.
+- The in-IDE iOS target exports a native SwiftUI project ZIP on any host and can build an unsigned iOS Simulator `.app` bundle on macOS with Xcode and XcodeGen.
+- Device `.ipa` export remains gated on Apple signing credentials and provisioning profiles; do not label a Simulator `.app` as an IPA.
 
 ## Z Studio IDE app matrix
 
@@ -114,10 +114,10 @@ Do not publish an overall GREEN state while any required target is red, blocked 
 
 ## Current known gaps from the main branch review
 
-- Build UI and host-side build orchestration already exist for Web, Android, Windows, Linux and macOS.
+- Build UI and host-side build orchestration now include Web, Android, Windows, Linux, macOS and an iOS SwiftUI Simulator target.
 - Android generator accepts explicit image/video/audio asset bindings, verifies file signatures and size limits, bundles assets, and emits native ImageView/VideoView/MediaPlayer code. Media without a verified binding still blocks generation.
 - Desktop generated apps wrap compiled web output in a sandboxed Electron shell. A narrow preload permission bridge now validates the sender, prompts the user, supports revocation and clears volatile grants on window close. Native capability providers remain incomplete; unsupported operations must remain blocked.
-- A native SwiftUI iOS backend and Xcode simulator-build workflow now exist. The current PR's iOS job is still pending; signed IPA export additionally requires owner-provided Apple signing secrets.
+- A native SwiftUI iOS backend, in-IDE source export, macOS Simulator build path and Xcode CI workflow exist. The IDE build path requires XcodeGen and Xcode on macOS; signed IPA export additionally requires owner-provided Apple signing secrets.
 - The current PR CI has independently verified Windows, Linux/macOS, generated Android APK and native Android IDE APK artifacts. These are debug/test packages, not proof of signed store-ready releases.
 - Current package verification checks artifact format and upload; end-to-end install/launch smoke tests across all desktop and mobile targets remain outstanding.
 
