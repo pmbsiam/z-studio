@@ -15,6 +15,7 @@ export type ZSemanticResult = {
 const IDENTIFIER = /^[A-Za-z][A-Za-z0-9]*$/;
 const POSITION_VALUES = new Set(["left", "right", "top", "bottom", "center", "top left", "top right", "bottom left", "bottom right"]);
 const DIMENSION = /^(?:\d+(?:\.\d+)?)(?:px|cm|in|%)?$/;
+const CONDITIONAL_KEYWORDS = new Set(["if", "else", "elseif", "switch", "case", "when"]);
 
 function issue(code: string, message: string, location: ZPosition): ZDiagnostic {
   return { code, severity: "error", message, start: location,
@@ -78,6 +79,9 @@ export function analyzeZDocument(document: ZDocument): ZSemanticResult {
   };
 
   const visit = (element: ZElement): void => {
+    if (CONDITIONAL_KEYWORDS.has(element.name.toLowerCase())) {
+      diagnostics.push(issue("Z3015", "Conditional-language elements are not part of the Z language specification.", element.location));
+    }
     const own = new Map<string, ZProperty>();
     for (const property of element.properties) {
       own.set(property.name, property);
