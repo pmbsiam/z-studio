@@ -52,6 +52,15 @@ jobs:
       - name: Compile generated app for iOS Simulator
         working-directory: artifacts/ios
         run: xcodebuild -project ZGeneratedApp.xcodeproj -scheme ZGeneratedApp -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath ../derivedData CODE_SIGNING_ALLOWED=NO build
+      - name: Verify native iOS Simulator app bundle
+        shell: bash
+        run: |
+          set -euo pipefail
+          APP="artifacts/derivedData/Build/Products/Debug-iphonesimulator/ZGeneratedApp.app"
+          test -d "$APP"
+          test -s "$APP/Info.plist"
+          EXECUTABLE="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$APP/Info.plist")"
+          test -x "$APP/$EXECUTABLE"
       - name: Install and launch generated app in iOS Simulator
         working-directory: artifacts/ios
         run: |
