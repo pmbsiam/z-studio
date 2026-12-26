@@ -478,19 +478,22 @@ private fun ZStudioApp() {
                     "Save the Android source ZIP inside shared storage / Download so Termux can access it."
                 }
                 val relativePath = documentId!!.removePrefix("primary:")
-                val shellPath = relativePath.replace("'", "'\\''")
-                val projectName = currentProject.replace("'", "'\\''")
-                val command = """
-                    termux-setup-storage
-                    pkg install -y unzip openjdk-17 gradle
-                    mkdir -p "\$HOME/zstudio-build/'$projectName'"
-                    unzip -o "\$HOME/storage/shared/'$shellPath'" -d "\$HOME/zstudio-build/'$projectName'"
-                    cd "\$HOME/zstudio-build/'$projectName'"
-                    bash build-local.sh
-                    mkdir -p "\$HOME/storage/shared/Download"
-                    cp release/Z-App-debug.apk "\$HOME/storage/shared/Download/Z-App-debug.apk"
-                    echo "APK output: Download/Z-App-debug.apk"
-                """.trimIndent()
+                require(relativePath.startsWith("Download/") && relativePath.split('/').none { it == ".." || it.isBlank() }) {
+                    "Only a normal file inside shared Download can be passed to Termux."
+                }
+                val shellQuote: (String) -> String = { "'" + it.replace("'", "'\\''") + "'" }
+                val termuxHome = "${'$'}HOME"
+                val projectPath = termuxHome + "/zstudio-build/" + currentProject
+                val sourcePath = termuxHome + "/storage/shared/" + relativePath
+                val command = listOf(
+                    "termux-setup-storage",
+                    "pkg install -y unzip openjdk-17 gradle",
+                    "mkdir -p " + shellQuote(projectPath),
+                    "unzip -o " + shellQuote(sourcePath) + " -d " + shellQuote(projectPath),
+                    "cd " + shellQuote(projectPath) + " && bash build-local.sh && cp release/Z-App-debug.apk " +
+                        shellQuote(termuxHome + "/storage/shared/Download/Z-App-debug.apk") +
+                        " && echo 'APK output: Download/Z-App-debug.apk'"
+                ).joinToString(" && ")
                 status = "Source exported. Starting Termux local APK build; SDK platform 35 must be configured there."
                 runTermuxCommand(command, true)
             }
