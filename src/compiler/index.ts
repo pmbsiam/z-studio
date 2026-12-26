@@ -17,5 +17,7 @@ export { ZCapabilityBroker } from "../runtime/capability-broker";
 export type { ZCapabilityName,ZPermissionState,ZPermissionAdapter,ZCapabilityHandler } from "../runtime/capability-broker";
 export { ZPlatformRegistry,ZPlatformSession } from "../runtime/platform";
 export type { ZPlatformKind,ZPlatformAdapter } from "../runtime/platform";
+export { generateZAndroidProject } from "./backends/android";
+export type { ZAndroidProject, ZAndroidAssetBinding } from "./backends/android";
 export { generateZIOSProject } from "./backends/ios";
 export type { ZIOSProject, ZIOSAssetBinding } from "./backends/ios";
