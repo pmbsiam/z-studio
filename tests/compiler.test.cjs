@@ -5,6 +5,7 @@ const { analyzeZDocument } = require("../.test-dist/compiler/semantic.js");
 const { loadZProject } = require("../.test-dist/compiler/project-resolver.js");
 const { createZBehaviorRuntime, ZBehaviorConfigurationError } = require("../.test-dist/compiler/behavior-runtime.js");
 const { lowerZBehavior } = require("../.test-dist/compiler/behavior-lowering.js");
+const { ZPlatformRegistry } = require("../.test-dist/runtime/platform.js");
 const { executeSupabaseQuery, validateSupabaseProjectUrl } = require("../.test-dist/main/supabase-rest.js");
 const { executeSupabaseAuth, createSupabasePkcePair, createSupabaseOAuthUrl } = require("../.test-dist/main/supabase-auth.js");
 const fs = require("node:fs/promises");
@@ -139,6 +140,13 @@ test("rejects malformed element reference identifiers", () => {
   const result = parseZSource("click: element:#bad-id.");
   assert.equal(result.ok, false);
   assert.ok(result.diagnostics.some(item => item.code === "Z2009"));
+});
+
+test("platform registry accepts an explicit native iOS adapter", () => {
+  const registry = new ZPlatformRegistry();
+  const adapter = { platform: "ios", start: async () => {}, stop: async () => {}, navigate: async () => {}, hasNativeCapability: () => false };
+  registry.register(adapter);
+  assert.equal(registry.get("ios"), adapter);
 });
 
 test("semantic analysis rejects conditional syntax without introducing conditional grammar", () => {
