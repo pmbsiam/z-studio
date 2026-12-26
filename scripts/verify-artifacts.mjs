@@ -13,11 +13,12 @@ const requirements = {
     { ext: ".zip", offset: 0, bytes: 2, check: b => b.toString("hex") === "504b", label: "ZIP archive" }
   ],
   android: [{ ext: ".apk", offset: 0, bytes: 2, check: b => b.toString("hex") === "504b", label: "Android APK ZIP container" }],
-  "android-aab": [{ ext: ".aab", offset: 0, bytes: 4, check: b => b.toString("hex") === "504b0304", label: "Android App Bundle ZIP container" }]
+  "android-aab": [{ ext: ".aab", offset: 0, bytes: 4, check: b => b.toString("hex") === "504b0304", label: "Android App Bundle ZIP container" }],
+  "ios-ipa": [{ ext: ".ipa", offset: 0, bytes: 2, check: b => b.toString("hex") === "504b", label: "iOS IPA ZIP container" }]
 };
 
 if (!Object.hasOwn(requirements, platform)) {
-  throw new Error("Usage: node scripts/verify-artifacts.mjs <windows|linux|macos|android|android-aab> [artifact-directory]");
+  throw new Error("Usage: node scripts/verify-artifacts.mjs <windows|linux|macos|android|android-aab|ios-ipa> [artifact-directory]");
 }
 
 async function walk(dir) {
