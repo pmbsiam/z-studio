@@ -1,46 +1,50 @@
-# Bundled Toolchains and Installer Size Policy
+# Toolchain Bundling and Platform Coverage Policy
 
 Status: engineering requirement; not a claim that every toolchain is bundled today.
 
 ## User-facing requirement
-A released Z Studio installer should be self-contained for the build targets it can build locally on that host. Users should not have to install Node.js, JDK, Gradle, Android SDK components, compiler runtimes, or project templates separately when those components are included in that platform's verified toolchain bundle.
+Z Studio targets six application outputs: Web, Android, iOS, Windows, macOS and Linux. There is no installer-size ceiling. Prefer complete, verified toolchains over small installers. A released installer should include every dependency that can legally and technically be bundled for its host. Dependencies that cannot be bundled must be provisioned automatically through a verified managed download or a configured remote build host; users should not have to manually install tools from a terminal.
 
 ## Hard platform constraints
-Some platform toolchains cannot be bundled into every host installer or fit into a 1–1.5 GB installer:
-- Xcode and the iOS SDK are macOS-only, large, and subject to Apple's licensing. Windows/Linux/Android installers cannot contain a usable local Xcode toolchain. iOS device IPA builds must use a Mac/Xcode build host and owner-provided signing credentials.
-- macOS app packaging/signing requires macOS tooling. A Windows installer cannot make a local macOS build possible.
-- Linux packages need Linux host/runtime compatibility and distribution-specific packaging tools.
-- Android SDK platforms, build-tools, emulator images and system images can consume multiple gigabytes. Do not bundle emulator system images by default.
-- Toolchain redistribution must comply with each vendor's license and redistribution terms.
+- Xcode and the iOS SDK are macOS-only and governed by Apple's licensing. iOS device builds require a Mac/Xcode host and owner-provided signing credentials. Non-Mac hosts must use a configured remote Mac.
+- macOS packaging/signing requires macOS tooling and must run on macOS.
+- Linux packages must be built and tested on Linux-compatible hosts.
+- Android builds require a supported JDK, Gradle, Android SDK platform/build-tools and platform-tools. Emulator images are optional, separately provisioned components because they are large and device-image-specific.
+- Signing identities, private keys, Apple certificates, provisioning profiles and deployment tokens remain user-owned secrets. Never embed them in public installers or generated app binaries.
+- Every redistributed component must comply with its license and vendor redistribution terms.
 
-## Packaging model
-1. Bundle the Z compiler, runtime, language services, templates, Gradle Wrapper, required JDK runtime where redistribution is permitted, and all application-owned adapters in the installer.
-2. Bundle a verified, minimal Android command-line toolchain only if the measured compressed and installed sizes remain within the approved size budget and licenses permit redistribution. Do not bundle emulator images.
-3. Bundle host-native packaging dependencies only for the matching OS. Never put unusable macOS/Xcode files in Windows/Linux/Android installers.
-4. Use a signed, versioned, hash-verified Toolchain Pack for optional large components. The Build Center downloads it only when the user selects that target. Cache it for reuse. This is a one-time managed download, not a manual installation workflow.
-5. For macOS/iOS builds initiated from non-Mac hosts, provide a configured remote Mac build worker. Explain that the build runs remotely; never claim it is a local build.
-6. Web builds should work from the bundled Node/runtime or the embedded compiler runtime; hosting credentials are connected separately through the selected deployment provider.
+## Six-target dependency inventory
+The machine-readable inventory is `resources/toolchains/manifest.json`. It declares the expected artifact formats, supported build hosts, required components, optional components, signing inputs and platform restrictions. A component marked `bundled` is only genuinely bundled when its path, SHA-256 and license metadata are present and verified. The manifest is an inventory, not proof of delivery.
 
-## Size budget
-- Target installer download size: 1.0–1.5 GB maximum per host platform, including bundled components.
-- Target installed size: display separately; do not mislabel installer size as installed size.
-- CI must measure installer bytes and installed footprint for every architecture and publish both values.
-- Fail release validation if a package exceeds 1.5 GB unless the owner explicitly approves a documented exception.
-- Prefer compressed toolchain packs, deduplicated shared runtimes, cache reuse and no emulator images.
-- Never omit a required component merely to pass the size check. If a target cannot fit or legally be redistributed, mark it as managed remote/one-time toolchain provisioning and show this clearly before build.
+## Packaging and provisioning model
+1. Bundle the Z compiler, semantic services, runtime, language services, templates, platform adapters and app-owned dependencies in every compatible installer.
+2. Bundle host-compatible JDK/Gradle/Android SDK components where licenses permit; otherwise provide a one-click, hash-verified, version-pinned toolchain download and cache it.
+3. Bundle Windows/Linux/macOS packaging tools only in the matching host installer.
+4. Provision Xcode/iOS SDK on a Mac build worker. Support a remote Mac worker for iOS/macOS builds started from non-Mac devices.
+5. Provide optional Android emulator images and device profiles through the managed SDK manager, not as mandatory base components.
+6. Keep Web build/export independent of user-installed Node.js where possible by using the packaged compiler/runtime. Deployment providers are connected separately using OAuth/API credentials stored securely.
+7. Build Center must show whether each dependency is Bundled, Cached, Installing, Remote-hosted, Blocked by licensing/signing, or Unsupported. It must never silently skip a required dependency.
 
 ## Required Build Center behavior
-- Show a per-target readiness state: Bundled, Cached, Needs one-time download, Remote Mac required, or Unsupported.
-- A normal user should not need to open a terminal or manually install SDKs.
-- Verify toolchain versions and SHA-256 hashes before use; verify downloaded archive signatures where available.
-- Keep SDK licenses and user signing credentials explicit. Do not embed private signing keys, API secrets, or Apple certificates in public installers.
-- Build only selected targets, preserve successful outputs if another target fails, and report the exact reason for every blocked target.
+- Discover host OS, architecture, disk space, installed toolchains and versions.
+- Install/update/remove managed toolchain packs with progress, cancellation, retry and rollback.
+- Verify HTTPS downloads, SHA-256 hashes and signatures where available before extraction.
+- Prevent archive path traversal, symlink escape and privilege escalation during installation.
+- Cache toolchains by version and architecture; avoid duplicate downloads.
+- Show license acceptance before installing components that require it.
+- Keep signing credentials in OS-backed secure storage; never include them in logs.
+- Build only selected targets, preserve successful outputs if another target fails, and report exact blockers.
+- Do not require terminal use for normal setup/build workflows.
 
 ## Release acceptance
-No platform is considered self-contained until CI proves:
-- the installer includes the declared bundled components;
-- each included toolchain starts and reports the expected version;
-- a sample project builds to a real artifact using only bundled/cached/managed remote dependencies;
-- installer and installed sizes are measured;
-- redistribution/licensing checks pass;
-- no manual terminal installation is needed for the advertised local-build targets.
+No target is GREEN until CI and/or a configured target host proves:
+- all required dependencies are bundled or automatically provisionable;
+- installed versions and hashes match the manifest;
+- licensing checks pass;
+- a representative Z project compiles into the exact target artifact;
+- the artifact is inspected with platform-native tools;
+- the artifact installs and launches on a matching emulator/device/OS;
+- supported runtime behavior and permissions pass conformance tests;
+- Build Center reports accurate results and never reports fake success.
+
+A CI workflow that compiles source or uploads a source ZIP is not proof of an installable application. Simulator-only iOS output is not a device IPA. An unsigned package must be labelled as unsigned.
