@@ -112,3 +112,78 @@ audio..`]
   }
  }finally{await fs.rm(root,{recursive:true,force:true});}
 });
+
+const {compileZProject}=require("../.test-dist/compiler/project-compiler.js");
+const {generateZIOSProject}=require("../.test-dist/compiler/backends/ios.js");
+
+test("iOS backend emits a native SwiftUI project and real bundled media adapters",async()=>{
+ const root=await fs.mkdtemp(path.join(os.tmpdir(),"z-ios-project-"));
+ try{
+  await fs.writeFile(path.join(root,"index.z"),`image..
+  id: logo.
+image..
+video..
+  id: trailer.
+video..
+audio..
+  id: theme.
+audio..
+button..
+  id: start.
+  text: "Start".
+button..
+work: element:#start task:#startTask.
+task: #startTask action:#startFlow.
+action: #startFlow set state started true.
+activity: element:#start on click task:#startTask.
+`);
+  const compiled=await compileZProject(root);
+  assert.equal(compiled.ok,true,compiled.diagnostics.map(x=>x.message).join("\\n"));
+  const blocked=generateZIOSProject(compiled);
+  assert.equal(blocked.ok,false,"media must not silently produce placeholders");
+  assert.ok(blocked.diagnostics.some(x=>x.startsWith("ZIOS1001:")));
+  const png=Uint8Array.from([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a,0,0,0,0]);
+  const mp4=Uint8Array.from([0,0,0,24,0x66,0x74,0x79,0x70,0x69,0x73,0x6f,0x6d]);
+  const mp3=Uint8Array.from([0x49,0x44,0x33,4,0,0]);
+  const built=generateZIOSProject(compiled,[
+   {page:"index",elementId:"logo",resourceName:"brand.png",bytes:png},
+   {page:"index",elementId:"trailer",resourceName:"trailer.mp4",bytes:mp4},
+   {page:"index",elementId:"theme",resourceName:"theme.mp3",bytes:mp3}
+  ]);
+  assert.equal(built.ok,true,built.diagnostics.join("\\n"));
+  assert.ok(built.files.has("project.yml"));
+  assert.ok(built.files.has("Sources/ZApp.swift"));
+  assert.deepEqual([...built.files.get("Resources/brand.png")], [...png]);
+  const swift=built.files.get("Sources/ZApp.swift");
+  assert.match(swift,/import SwiftUI/);
+  assert.match(swift,/VideoPlayer/);
+  assert.match(swift,/ZAudioPlayer/);
+  assert.match(swift,/Image\(uiImage:/);
+  assert.match(swift,/runZTask/);
+  assert.doesNotMatch(swift,/WKWebView|WebView/);
+ }finally{await fs.rm(root,{recursive:true,force:true});}
+});
+
+test("iOS backend rejects media extension/signature mismatch and native capability gaps",async()=>{
+ const root=await fs.mkdtemp(path.join(os.tmpdir(),"z-ios-invalid-"));
+ try{
+  await fs.writeFile(path.join(root,"index.z"),`image..
+  id: logo.
+image..
+button..
+  id: load.
+button..
+work: element:#load task:#loadTask.
+task: #loadTask action:#loadFlow.
+action: #loadFlow call capability databaseRead input {"id":"1"}.
+activity: element:#load on click task:#loadTask.
+`);
+  const compiled=await compileZProject(root);
+  const invalid=generateZIOSProject(compiled,[{page:"index",elementId:"logo",resourceName:"logo.png",bytes:Uint8Array.from([1,2,3,4])}]);
+  assert.equal(invalid.ok,false);
+  assert.ok(invalid.diagnostics.some(x=>x.startsWith("ZIOS1007:")));
+  const noMedia=generateZIOSProject(compiled,[{page:"index",elementId:"logo",resourceName:"logo.png",bytes:Uint8Array.from([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a])}]);
+  assert.equal(noMedia.ok,false);
+  assert.ok(noMedia.diagnostics.some(x=>x.startsWith("ZIOS2001:")));
+ }finally{await fs.rm(root,{recursive:true,force:true});}
+});
