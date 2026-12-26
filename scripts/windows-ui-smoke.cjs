@@ -13,6 +13,10 @@ async function main() {
   try {
     const page = await app.firstWindow();
     page.setDefaultTimeout(20_000);
+    const remoteEditorRequests = [];
+    page.on("request", request => {
+      if (/^https?:/.test(request.url())) remoteEditorRequests.push(request.url());
+    });
     await page.waitForLoadState("domcontentloaded");
     await page.getByText("Z Studio", { exact: true }).first().waitFor();
     await page.locator(".monaco-editor .view-lines").waitFor({ state: "visible", timeout: 45_000 });
@@ -35,10 +39,6 @@ async function main() {
     await outputToggle.click();
     await page.locator(".console-body").waitFor({ state: "visible" });
 
-    const remoteEditorRequests = [];
-    page.on("request", request => {
-      if (/^https?:/.test(request.url())) remoteEditorRequests.push(request.url());
-    });
     assert.deepEqual(remoteEditorRequests, [], "Packaged editor attempted to fetch remote assets.");
     process.stdout.write("Windows Electron UI smoke passed: local Monaco, preload bridge, toolbar hit-testing, editor typing and output panel.\\n");
   } finally {
