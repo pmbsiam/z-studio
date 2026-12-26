@@ -17,7 +17,7 @@ function renderElement(element:ZElement,parent:string,b:Builder,depth:number):vo
  else if(name==="input")type="EditText";
  else if(["text","h1","h2","h3","p","label","span"].includes(name))type="TextView";
  else if(name==="image")type="ImageView";
- else if(name==="video"||name==="audio"){type="TextView";b.diagnostics.push("Android "+name+" needs a native media binding; a text placeholder is emitted.");}
+ else if(name==="video"||name==="audio"){type="TextView";b.diagnostics.push("Native Android build blocked: "+name+" element requires a real native media adapter; placeholder output is forbidden.");}
  b.lines.push(pad+"val "+n+" = "+type+"(this).apply {");
  if(type==="LinearLayout"){
   const orientation=(value(p.get("arrangement"))||value(p.get("orientation"))).toLowerCase();
@@ -25,7 +25,7 @@ function renderElement(element:ZElement,parent:string,b:Builder,depth:number):vo
  }
  if(type==="Button"||type==="TextView")b.lines.push(pad+"  text = "+q(label||(name==="video"?"Video unavailable":name==="audio"?"Audio unavailable":"")));
  if(type==="EditText"){b.lines.push(pad+"  hint = "+q(value(p.get("placeholder"))||label));b.lines.push(pad+"  inputType = android.text.InputType.TYPE_CLASS_TEXT");}
- if(type==="ImageView"){b.lines.push(pad+"  contentDescription = "+q(label));b.lines.push(pad+"  setBackgroundColor(Color.LTGRAY)");b.diagnostics.push("Android image '"+(id||element.name)+"' needs an image resource binding; a neutral placeholder is emitted.");}
+ if(type==="ImageView"){b.lines.push(pad+"  contentDescription = "+q(label));b.diagnostics.push("Native Android build blocked: image resource for "+(id||element.name)+" is not implemented; placeholder output is forbidden.");}
  const color=value(p.get("color"));if(color&&validColor(color))b.lines.push(pad+"  if (this is TextView) setTextColor(Color.parseColor("+q(color)+"))");else if(color)b.diagnostics.push("Unsupported Android text color: "+color);
  const bg=value(p.get("background"));if(bg&&validColor(bg))b.lines.push(pad+"  setBackgroundColor(Color.parseColor("+q(bg)+"))");else if(bg)b.diagnostics.push("Unsupported Android background: "+bg);
  const font=value(p.get("font size"));if(font&&/^\d+(?:\.\d+)?(?:px|sp)?$/.test(font))b.lines.push(pad+"  if (this is TextView) textSize = "+Number.parseFloat(font)+"f");
