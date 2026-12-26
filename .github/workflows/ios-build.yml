@@ -22,7 +22,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   ios:
-    runs-on: macos-14
+    runs-on: macos-latest
     env:
       APPLE_CERTIFICATE_P12: ${{ secrets.APPLE_CERTIFICATE_P12 }}
       APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
