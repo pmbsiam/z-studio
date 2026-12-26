@@ -141,6 +141,14 @@ test("rejects malformed element reference identifiers", () => {
   assert.ok(result.diagnostics.some(item => item.code === "Z2009"));
 });
 
+test("semantic analysis rejects conditional syntax without introducing conditional grammar", () => {
+  for (const keyword of ["if", "else", "elseif", "switch", "case", "when"]) {
+    const parsed = parseZSource(keyword + "..\\n" + keyword + "..");
+    const semantic = analyzeZDocument(parsed.ast);
+    assert.ok(semantic.diagnostics.some(item => item.code === "Z3015"), keyword);
+  }
+});
+
 test("semantic analysis applies last-declaration-wins and collects page references", () => {
   const parsed = parseZSource(`div...
   button..
