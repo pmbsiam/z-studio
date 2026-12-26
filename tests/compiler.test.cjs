@@ -158,10 +158,12 @@ test("semantic analysis enforces case-sensitive canonical element and property n
 
 test("semantic analysis rejects conditional syntax without introducing conditional grammar", () => {
   for (const keyword of ["if", "else", "elseif", "switch", "case", "when"]) {
-    const parsed = parseZSource(keyword + "\n" + keyword + "..");
+    const parsed = parseZSource(keyword + "..\n" + keyword + "..");
     const semantic = analyzeZDocument(parsed.ast);
     assert.ok(semantic.diagnostics.some(item => item.code === "Z3015"), keyword);
   }
+  const property = analyzeZDocument(parseZSource("if: true.").ast);
+  assert.ok(property.diagnostics.some(item => item.code === "Z3015"));
 });
 
 test("semantic analysis applies last-declaration-wins and collects page references", () => {
