@@ -1,7 +1,7 @@
 name: Native SwiftUI iOS backend
 on:
   push:
-    branches: [main]
+    branches: [main, "release/native-app-build-pipeline"]
     paths:
       - "src/compiler/**"
       - "tests/**"
@@ -17,9 +17,17 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: z-studio-ios-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: false
 jobs:
   ios:
     runs-on: macos-14
+    env:
+      APPLE_CERTIFICATE_P12: ${{ secrets.APPLE_CERTIFICATE_P12 }}
+      APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+      APPLE_PROVISIONING_PROFILE_BASE64: ${{ secrets.APPLE_PROVISIONING_PROFILE_BASE64 }}
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
@@ -45,11 +53,6 @@ jobs:
       - name: Archive and export signed IPA when owner signing secrets are configured
         if: ${{ env.APPLE_CERTIFICATE_P12 != '' && env.APPLE_CERTIFICATE_PASSWORD != '' && env.APPLE_PROVISIONING_PROFILE_BASE64 != '' && env.APPLE_TEAM_ID != '' }}
         working-directory: artifacts/ios
-        env:
-          APPLE_CERTIFICATE_P12: ${{ secrets.APPLE_CERTIFICATE_P12 }}
-          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
-          APPLE_PROVISIONING_PROFILE_BASE64: ${{ secrets.APPLE_PROVISIONING_PROFILE_BASE64 }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
           set -euo pipefail
           KEYCHAIN_PATH="$RUNNER_TEMP/z-studio-signing.keychain-db"
