@@ -133,3 +133,8 @@ Do not publish an overall GREEN state while any required target is red, blocked 
 
 ### Release-status rule
 A workflow existing in the repository is not proof that its output is ready. The Android IDE APK, generated Android APK, Windows EXE, Linux packages and macOS DMG each require a successful current-run artifact upload and a smoke test. Source-bundle export must be labelled separately from native artifact build. iOS remains blocked until a native Swift/SwiftUI IDE/backend and Xcode pipeline exist.
+
+
+## Z language grammar contract
+
+The current implemented grammar is recorded in this acceptance document until a dedicated versioned language specification can be created. Source uses dot-counted element tags with exact matching close names and dot counts; properties use `name: value.`; comments begin with `//`; values may be multilingual while identifiers/property names are ASCII and case-sensitive. Page references use `file:#pageName.` and element references use `element:#elementId`. The behavior model keeps `work`, `task`, `action`, `activity`, `act as` and `act changer` distinct. `receiving data` / `sending data` blocks require `api service`, `value` and dot-prefixed `format`. Conditional syntax is deliberately unsupported; `if`, `else`, `elseif`, `switch`, `case` and `when` are rejected. No new syntax should be inferred from backend implementation details. The exact property catalogue, media-binding syntax, data schemas and full behavior-step catalogue remain author-approval items.
