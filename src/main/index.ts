@@ -440,7 +440,8 @@ ipcMain.handle("z:build-platform",async(event,payload:unknown)=>{
   const archive=createZWebZip(web),saved=await saveBuildZip(senderWindow(event),archive.bytes,"Z-Web-App.zip");
   return{ok:saved.saved,target:"web",built:saved.saved,canceled:saved.canceled,fileName:saved.saved?saved.fileName:undefined,diagnostics:web.diagnostics};
  }
- if(request.target==="android")return buildAndroidProject(event,project.root,project.entry,request.mode);\n if(request.target==="ios")return buildIOSProject(event,project.root,project.entry,request.mode);
+ if(request.target==="android")return buildAndroidProject(event,project.root,project.entry,request.mode);
+ if(request.target==="ios")return buildIOSProject(event,project.root,project.entry,request.mode);
  return buildDesktopProject(event,project.root,project.entry,request.target,request.assets,request.mode);
 });
 ipcMain.handle("z:web-export-pick-assets", async event => {
