@@ -40,7 +40,7 @@ An iOS simulator build, source archive, generated Kotlin/Swift source, or succes
 - The Z grammar and semantics must follow the author's approved specification. Do not invent conditional syntax or silently normalize case-sensitive identifiers.
 - Lexer/parser errors must have file, line, column and source range.
 - Semantic/type analysis must reject invalid expressions, incompatible values, duplicate declarations and unresolved references.
-- Project linking must resolve file:#name. and @elementId according to the approved case-sensitive rules and reject missing/ambiguous references.
+- Project linking must resolve file:#pageName. and element:#elementId according to the approved case-sensitive rules and reject missing/ambiguous references.
 - Behavior lowering must preserve the specified work/task/action/activity semantics.
 - Capability calls must pass through a typed broker with explicit permission checks and lifecycle handling. Missing platform adapters are hard errors, never fake success or placeholder behavior.
 - Runtime behavior and layout must be tested against the same conformance fixtures on every backend.
@@ -115,8 +115,8 @@ Do not publish an overall GREEN state while any required target is red, blocked 
 ## Current known gaps from the main branch review
 
 - Build UI and host-side build orchestration already exist for Web, Android, Windows, Linux and macOS.
-- Android generator currently blocks image/video/audio output until explicit native media bindings are implemented; it does not emit fake media placeholders.
-- Desktop generated apps wrap the web backend in a sandboxed Electron shell; native capability parity is not yet complete and unsupported capability calls must remain blocked.
+- Android generator accepts explicit image/video/audio asset bindings, verifies file signatures and size limits, bundles assets, and emits native ImageView/VideoView/MediaPlayer code. Media without a verified binding still blocks generation.
+- Desktop generated apps wrap compiled web output in a sandboxed Electron shell. A narrow preload permission bridge now validates the sender, prompts the user, supports revocation and clears volatile grants on window close. Native capability providers remain incomplete; unsupported operations must remain blocked.
 - A native SwiftUI iOS backend and Xcode simulator-build workflow now exist. The current PR's iOS job is still pending; signed IPA export additionally requires owner-provided Apple signing secrets.
 - The current PR CI has independently verified Windows, Linux/macOS, generated Android APK and native Android IDE APK artifacts. These are debug/test packages, not proof of signed store-ready releases.
 - Current package verification checks artifact format and upload; end-to-end install/launch smoke tests across all desktop and mobile targets remain outstanding.
@@ -127,12 +127,12 @@ Do not publish an overall GREEN state while any required target is red, blocked 
 - The Android IDE is a separate Kotlin/Jetpack Compose application and does not use WebView.
 - It currently provides local project/file management, a Z editor, a live preview, compiler diagnostics and a runtime debugger.
 - It is explicitly an MVP: the mobile compiler supports a documented subset rather than full desktop compiler parity; the editor is not Monaco-class; breakpoints and instruction stepping are not implemented.
-- Its Build Center currently exports Web/Android/desktop source bundles. It does not locally compile those bundles into APK, EXE or DMG artifacts.
+- Its Build Center now offers an Android Export & Build APK action. It writes the Android source ZIP to shared Download and hands off to Termux for Gradle compilation. The external toolchain must already include JDK 17, Gradle 8.9+ and Android SDK platform 35; the full SDK/emulator is not bundled. It is not an in-app Gradle daemon, and Windows/macOS/Linux packages still require their host platforms.
 - The Android IDE's SDK Manager installs Termux package groups, not a complete Android SDK/emulator or Windows/macOS toolchains.
-- Its integrated shell runs with normal Android app-process permissions. It is not a filesystem jail and is not itself a full Kali Linux/NetHunter environment; NetHunter Rootless requires the separate Termux/PRoot setup.
+- Its integrated shell runs with normal Android app-process permissions. It is not a filesystem jail or a full Kali Linux/NetHunter environment. A Termux diagnostic now reports device kernel, root availability and NetHunter rootfs state; Rootless uses PRoot, while privileged features require a compatible rooted device and NetHunter kernel.
 
 ### Release-status rule
-A workflow existing in the repository is not proof that its output is ready. The Android IDE APK, generated Android APK, Windows EXE, Linux packages and macOS DMG each require a successful current-run artifact upload and a smoke test. Source-bundle export must be labelled separately from native artifact build. iOS remains blocked until a native Swift/SwiftUI IDE/backend and Xcode pipeline exist.
+A workflow existing in the repository is not proof that its output is ready. The Android IDE APK, generated Android APK, Windows EXE, Linux packages and macOS DMG each require a successful current-run artifact upload and a smoke test. Source-bundle export must be labelled separately from native artifact build. The generated iOS app backend and Xcode simulator workflow exist, but signed IPA export still needs owner-provided Apple signing credentials. A native iOS IDE client does not exist.
 
 
 ## Z language grammar contract
