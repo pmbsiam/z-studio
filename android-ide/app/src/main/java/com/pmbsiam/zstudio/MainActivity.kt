@@ -126,6 +126,30 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+private fun sendTermuxCommand(context: android.content.Context, command: String, interactive: Boolean = true): Boolean {
+    val launch = context.packageManager.getLaunchIntentForPackage("com.termux")
+    if (launch == null) {
+        Toast.makeText(context, "Install Termux from the official NetHunter store first.", Toast.LENGTH_LONG).show()
+        return false
+    }
+    return try {
+        val intent = Intent("com.termux.RUN_COMMAND").apply {
+            setClassName("com.termux", "com.termux.app.RunCommandService")
+            putExtra("com.termux.RUN_COMMAND_PATH", "/data/data/com.termux/files/usr/bin/bash")
+            putExtra("com.termux.RUN_COMMAND_ARGUMENTS", arrayOf("-lc", command))
+            putExtra("com.termux.RUN_COMMAND_WORKDIR", "/data/data/com.termux/files/home")
+            putExtra("com.termux.RUN_COMMAND_BACKGROUND", !interactive)
+            putExtra("com.termux.RUN_COMMAND_SESSION_ACTION", "0")
+        }
+        context.startService(intent)
+        true
+    } catch (error: Exception) {
+        context.startActivity(launch)
+        Toast.makeText(context, "Termux opened. Enable RUN_COMMAND permission and allow-external-apps, then retry.", Toast.LENGTH_LONG).show()
+        false
+    }
+}
+
 private fun safeChild(base: File, relative: String): File {
     val root = base.canonicalFile
     val child = File(root, relative).canonicalFile
@@ -495,7 +519,7 @@ private fun ZStudioApp() {
                         " && echo 'APK output: Download/Z-App-debug.apk'"
                 ).joinToString(" && ")
                 status = "Source exported. Starting Termux local APK build; SDK platform 35 must be configured there."
-                runTermuxCommand(command, true)
+                if (sendTermuxCommand(context, command, true)) status = "Build command sent to Termux. Check Termux for dependency installation and APK result."
             }
         }.onFailure { Toast.makeText(context, it.message ?: "Build export failed", Toast.LENGTH_LONG).show() }
     }
