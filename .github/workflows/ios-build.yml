@@ -52,6 +52,18 @@ jobs:
       - name: Compile generated app for iOS Simulator
         working-directory: artifacts/ios
         run: xcodebuild -project ZGeneratedApp.xcodeproj -scheme ZGeneratedApp -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath ../derivedData CODE_SIGNING_ALLOWED=NO build
+      - name: Install and launch generated app in iOS Simulator
+        working-directory: artifacts/ios
+        run: |
+          set -euo pipefail
+          DEVICE_ID="$(xcrun simctl list devices available | sed -nE 's/.*iPhone[^()]*\\(([0-9A-F-]{36})\\).*/\\1/p' | head -n 1)"
+          test -n "$DEVICE_ID"
+          xcrun simctl boot "$DEVICE_ID" 2>/dev/null || true
+          xcrun simctl bootstatus "$DEVICE_ID" -b
+          APP_PATH="../derivedData/Build/Products/Debug-iphonesimulator/ZGeneratedApp.app"
+          test -d "$APP_PATH"
+          xcrun simctl install "$DEVICE_ID" "$APP_PATH"
+          xcrun simctl launch "$DEVICE_ID" com.pmbsiam.zgenerated
       - name: Archive and export signed IPA when owner signing secrets are configured
         if: ${{ env.APPLE_CERTIFICATE_P12 != '' && env.APPLE_CERTIFICATE_PASSWORD != '' && env.APPLE_PROVISIONING_PROFILE_BASE64 != '' && env.APPLE_TEAM_ID != '' }}
         working-directory: artifacts/ios
