@@ -223,3 +223,49 @@ activity: element:#load on click task:#loadTask.
   assert.ok(noMedia.diagnostics.some(x=>x.startsWith("ZIOS2001:")));
  }finally{await fs.rm(root,{recursive:true,force:true});}
 });
+
+
+test("Android media binding API rejects malformed runtime values without throwing",async()=>{
+ const root=await fs.mkdtemp(path.join(os.tmpdir(),"z-android-invalid-binding-"));
+ try{
+  await fs.writeFile(path.join(root,"index.z"),`image..
+  id: hero.
+image..
+`);
+  const project=await loadZProject(root);
+  for(const bindings of [
+   [null],
+   [{page:"index",elementId:"hero",resourceName:42,bytes:new Uint8Array([1])}],
+   [{page:"index",elementId:"hero",resourceName:"hero.png",bytes:[137,80,78,71]}],
+   null
+  ]){
+   const result=generateZAndroidProject(project,"com.example.invalid",bindings);
+   assert.equal(result.files.size,0,"invalid input must never produce a project");
+   assert.ok(result.diagnostics.some(x=>x.startsWith("ZAND1000:")));
+  }
+ }finally{await fs.rm(root,{recursive:true,force:true});}
+});
+
+test("Android media bindings reject extension/signature mismatches and unsafe resource paths",async()=>{
+ const root=await fs.mkdtemp(path.join(os.tmpdir(),"z-android-invalid-media-"));
+ try{
+  await fs.writeFile(path.join(root,"index.z"),`image..
+  id: hero.
+image..
+`);
+  const project=await loadZProject(root);
+  const cases=[
+   [{page:"index",elementId:"hero",resourceName:"hero.png",bytes:Uint8Array.from([1,2,3,4,5,6,7,8])},"ZAND1006:"],
+   [{page:"index",elementId:"hero",resourceName:"../hero.png",bytes:Uint8Array.from([137,80,78,71,13,10,26,10])},"ZAND1003:"],
+   [{page:"index",elementId:"hero",resourceName:"hero.png",bytes:Uint8Array.from([137,80,78,71,13,10,26,10])},{page:"index",elementId:"hero",resourceName:"other.png",bytes:Uint8Array.from([137,80,78,71,13,10,26,10])}].flat()
+  ];
+  for(const [binding,expected] of cases.slice(0,2)){
+   const result=generateZAndroidProject(project,"com.example.invalid",[binding]);
+   assert.equal(result.files.size,0);
+   assert.ok(result.diagnostics.some(x=>x.startsWith(expected)));
+  }
+  const duplicate=generateZAndroidProject(project,"com.example.invalid",cases[2]);
+  assert.equal(duplicate.files.size,0);
+  assert.ok(duplicate.diagnostics.some(x=>x.startsWith("ZAND1004:")));
+ }finally{await fs.rm(root,{recursive:true,force:true});}
+});
