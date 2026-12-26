@@ -1,0 +1,96 @@
+name: Native SwiftUI iOS backend
+on:
+  push:
+    branches: [main]
+    paths:
+      - "src/compiler/**"
+      - "tests/**"
+      - "scripts/ios-build-smoke.mjs"
+      - ".github/workflows/ios-build.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "src/compiler/**"
+      - "tests/**"
+      - "scripts/ios-build-smoke.mjs"
+      - ".github/workflows/ios-build.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: z-studio-ios-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  ios:
+    runs-on: macos-14
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install Node dependencies
+        run: npm install --no-audit --no-fund
+      - name: Type-check and run compiler/backend tests
+        run: |
+          npm run typecheck
+          npm test
+      - name: Generate native SwiftUI app from Z source
+        run: node scripts/ios-build-smoke.mjs
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Generate Xcode project
+        working-directory: artifacts/ios
+        run: xcodegen generate -s project.yml
+      - name: Compile generated app for iOS Simulator
+        working-directory: artifacts/ios
+        run: xcodebuild -project ZGeneratedApp.xcodeproj -scheme ZGeneratedApp -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
+      - name: Archive and export signed IPA when owner signing secrets are configured
+        if: ${{ secrets.APPLE_CERTIFICATE_P12 != '' && secrets.APPLE_CERTIFICATE_PASSWORD != '' && secrets.APPLE_PROVISIONING_PROFILE_BASE64 != '' && secrets.APPLE_TEAM_ID != '' }}
+        working-directory: artifacts/ios
+        env:
+          APPLE_CERTIFICATE_P12: ${{ secrets.APPLE_CERTIFICATE_P12 }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_PROVISIONING_PROFILE_BASE64: ${{ secrets.APPLE_PROVISIONING_PROFILE_BASE64 }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          set -euo pipefail
+          KEYCHAIN_PATH="$RUNNER_TEMP/z-studio-signing.keychain-db"
+          KEYCHAIN_PASSWORD="$(openssl rand -hex 24)"
+          CERT_PATH="$RUNNER_TEMP/apple-distribution.p12"
+          PROFILE_PATH="$RUNNER_TEMP/owner.mobileprovision"
+          printf '%s' "$APPLE_CERTIFICATE_P12" | base64 --decode > "$CERT_PATH"
+          printf '%s' "$APPLE_PROVISIONING_PROFILE_BASE64" | base64 --decode > "$PROFILE_PATH"
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          security import "$CERT_PATH" -P "$APPLE_CERTIFICATE_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN_PATH"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          mkdir -p "$HOME/Library/MobileDevice/Provisioning Profiles"
+          PROFILE_UUID=$(/usr/libexec/PlistBuddy -c 'Print UUID' /dev/stdin <<< "$(security cms -D -i "$PROFILE_PATH")")
+          cp "$PROFILE_PATH" "$HOME/Library/MobileDevice/Provisioning Profiles/$PROFILE_UUID.mobileprovision"
+          cat > ExportOptions.plist <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>teamID</key><string>$APPLE_TEAM_ID</string>
+            <key>signingStyle</key><string>manual</string>
+            <key>provisioningProfiles</key><dict>
+              <key>com.pmbsiam.zgenerated</key><string>$PROFILE_UUID</string>
+            </dict>
+          </dict></plist>
+          EOF
+          xcodebuild -project ZGeneratedApp.xcodeproj -scheme ZGeneratedApp -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/ZGeneratedApp.xcarchive" DEVELOPMENT_TEAM="$APPLE_TEAM_ID" CODE_SIGN_STYLE=Manual PROVISIONING_PROFILE_SPECIFIER="$PROFILE_UUID" archive
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/ZGeneratedApp.xcarchive" -exportPath "$RUNNER_TEMP/ipa" -exportOptionsPlist ExportOptions.plist
+          mkdir -p ../ipa
+          cp "$RUNNER_TEMP/ipa/"*.ipa ../ipa/
+      - name: Upload native iOS build outputs
+        uses: actions/upload-artifact@v4
+        with:
+          name: Z-Studio-iOS-SwiftUI
+          path: |
+            artifacts/ios/ZGeneratedApp.xcodeproj
+            artifacts/ipa/*.ipa
+          if-no-files-found: warn
+          retention-days: 14
