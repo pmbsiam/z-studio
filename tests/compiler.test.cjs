@@ -150,7 +150,7 @@ test("platform registry accepts an explicit native iOS adapter", () => {
 });
 
 test("semantic analysis enforces case-sensitive canonical element and property names", () => {
-  const parsed = parseZSource("Button..\\n  Width: 40px.\\nButton..");
+  const parsed = parseZSource("Button..\n  Width: 40px.\nButton..");
   const semantic = analyzeZDocument(parsed.ast);
   assert.ok(semantic.diagnostics.some(item => item.code === "Z3016"));
   assert.ok(semantic.diagnostics.some(item => item.code === "Z3017"));
