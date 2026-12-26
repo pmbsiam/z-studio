@@ -105,7 +105,7 @@ div...
             works = listOf(ZMobileWork("load", "fetch")),
             tasks = listOf(ZMobileTask("fetch", "request")),
             actions = mapOf("request" to listOf(
-                ZMobileActionStep("capability", capability = "apiGet", inputJson = "{\\"profile\\":\\"PublicApi\\",\\"path\\":\\"/items\\"}")
+                ZMobileActionStep("capability", capability = "apiGet", inputJson = """{"profile":"PublicApi","path":"/items"}""")
             )),
             activities = listOf(ZMobileActivity("load", "click", "fetch")),
             transitions = emptyList()
@@ -115,13 +115,13 @@ div...
         val runtime = ZMobileRuntime(program, capabilityProvider = { capability, input ->
             receivedCapability = capability
             receivedInput = input
-            "{\\"status\\":200}"
+            """{"status":200}"""
         })
         val result = runtime.dispatch("load", "click")
         assertTrue(result.message, result.success)
         assertEquals("apiGet", receivedCapability)
-        assertEquals("{\\"profile\\":\\"PublicApi\\",\\"path\\":\\"/items\\"}", receivedInput)
-        assertEquals("{\\"status\\":200}", result.state["capability_apiGet"])
+        assertEquals("""{"profile":"PublicApi","path":"/items"}""", receivedInput)
+        assertEquals("""{"status":200}""", result.state["capability_apiGet"])
     }
 
     @Test
