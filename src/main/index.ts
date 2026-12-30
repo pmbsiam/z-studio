@@ -7,6 +7,7 @@ import { homedir } from "node:os";
 import { createZWebZip, discoverZProjectWebAssets, exportZProjectWebFromDirectory, generateZAndroidProject, generateZDesktopProject, generateZIOSProject, compileZProject, loadZProject, writeZWebExport, type ZDesktopTarget, type ZDiscoveredWebAsset, type ZWebAssetBinding } from "../compiler/node";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { executeSupabaseQuery } from "./supabase-rest";
+import { executeZApiRequest, type ZApiRequest } from "./z-api";
 import { createSupabasePkcePair, createSupabaseOAuthUrl, executeSupabaseAuth, type SupabaseAuthSession, type SupabaseAuthUser } from "./supabase-auth";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -877,6 +878,14 @@ ipcMain.handle("z:supabase-query", async (event, payload: unknown) => {
   const saved = await loadSavedSupabaseSession(root, secrets);
   const effectiveSecrets = saved.session ? { ...secrets, SUPABASE_ACCESS_TOKEN: saved.session.access_token } : secrets;
   return executeSupabaseQuery(effectiveSecrets, payload, new AbortController().signal);
+});
+
+ipcMain.handle("z:api-request", async (event, payload: unknown) => {
+  trustedFrame(event);
+  const { project } = await getProjectForSecrets(event);
+  const secrets = await readProjectSecrets(project);
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) throw new Error("Invalid Z API request.");
+  return executeZApiRequest(payload as ZApiRequest, secrets);
 });
 
 ipcMain.handle("z:clipboard-write", (event, payload: unknown) => {
