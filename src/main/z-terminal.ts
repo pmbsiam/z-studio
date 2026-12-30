@@ -33,7 +33,6 @@ function terminalEnvironment(source: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
 export async function runZTerminalCommand(
   command: string,
   projectDirectory: string,
-  platform: NodeJS.Platform = process.platform,
   env: NodeJS.ProcessEnv = process.env
 ): Promise<ZTerminalResult> {
   if (typeof command !== "string" || !command.trim() || command.length > MAX_COMMAND_CHARS) {
@@ -53,11 +52,12 @@ export async function runZTerminalCommand(
   let timedOut = false;
   const append = (chunk: Buffer | string) => {
     const text = chunk.toString();
-    if (output.length < MAX_OUTPUT_CHARS) output += text.slice(0, MAX_OUTPUT_CHARS - output.length);
-    if (text.length > MAX_OUTPUT_CHARS - (output.length - Math.min(text.length, output.length))) {
+    const remaining = MAX_OUTPUT_CHARS - output.length;
+    if (text.length > remaining) {
+      output += text.slice(0, remaining);
       truncated = true;
       child.kill();
-    }
+    } else output += text;
   };
   child.stdout.on("data", append);
   child.stderr.on("data", append);
