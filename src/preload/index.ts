@@ -23,6 +23,7 @@ contextBridge.exposeInMainWorld("zStudio", Object.freeze({
   setSecret: (name: string, value: string): Promise<{ saved: boolean; names: string[] }> => ipcRenderer.invoke("z:secrets-set", { name, value }),
   deleteSecret: (name: string): Promise<{ deleted: boolean; names: string[] }> => ipcRenderer.invoke("z:secrets-delete", { name }),
   supabaseQuery: (input: unknown): Promise<unknown> => ipcRenderer.invoke("z:supabase-query", input),
+  apiRequest: (input: unknown): Promise<unknown> => ipcRenderer.invoke("z:api-request", input),
   supabaseAuthState: (): Promise<{authenticated:boolean;user:{id:string;email:string|null}|null;expiresAt:number|null}> => ipcRenderer.invoke("z:supabase-auth-state"),
   supabaseOAuth: (provider:string): Promise<{opened:boolean}> => ipcRenderer.invoke("z:supabase-auth-oauth",{provider}),
   onSupabaseAuthCallback: (callback:(result:{ok:boolean;message:string})=>void): (()=>void) => {
