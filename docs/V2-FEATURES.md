@@ -53,14 +53,14 @@ Web export creates a ZIP containing HTML, CSS, the Z runtime, a web app manifest
 |---|---|---|
 | Web | ZIP website | Runs on supported hosts |
 | PWA | Manifest + service worker inside website ZIP | HTTPS/localhost hosting required |
-| Android | APK and AAB | Android SDK/JDK; signing credentials for store release |
+| Android | Debug APK and debug-signed AAB | Android SDK/JDK; configure your own upload keystore for Google Play release |
 | Windows | EXE installer/portable | Windows host |
-| Windows | MSIX | Windows SDK MakeAppx packaging; unsigned unless user signing certificate is configured |
+| Windows | EXE installer/portable and MSIX | Windows SDK MakeAppx; unsigned MSIX unless a trusted signing certificate is configured |
 | Linux | AppImage / DEB | Linux host |
 | macOS | DMG | macOS host |
-| iOS | IPA | macOS/Xcode plus Apple signing certificate and provisioning profile |
+| iOS | SwiftUI simulator project/app ZIP only at this stage | Device IPA export is not implemented yet; it requires macOS/Xcode, Apple signing identity and provisioning profile |
 
-A generated source project, simulator app, unsigned installer or CI artifact is not a verified installable release. Build Center and release notes must show the actual artifact type, signing state and test evidence. If a target host or signing identity is missing, the UI must report the blocker instead of claiming a completed build.
+A generated source project, simulator app, unsigned installer or CI artifact is not a verified installable release. Build Center and release notes must show the actual artifact type, signing state and test evidence. Android AAB currently uses the debug build variant and is not a Play Store release. Windows MSIX and desktop EXE packages are unsigned unless a trusted signing identity is configured. Device IPA export is still outstanding; do not relabel the simulator app ZIP as an IPA. If a target host or signing identity is missing, the UI must report the blocker instead of claiming a completed build.
 
 ## Size budget
 
