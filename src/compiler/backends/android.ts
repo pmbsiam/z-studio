@@ -63,7 +63,7 @@ function behaviorCode(file:ZResolvedFile,pages:string[],diagnostics:string[],sco
     if(!step.input||typeof step.input!=="object"||Array.isArray(step.input)){diagnostics.push("Native Android build blocked: apiRequest requires a JSON object input.");return;}
     const input=step.input as Record<string,unknown>;
     const resultKey=typeof input.resultKey==="string"&&/^[A-Za-z][A-Za-z0-9]{0,63}$/.test(input.resultKey)?input.resultKey:"apiResponse";
-    taskLines.push("        "+index+" -> { runZApiRequest("+q(JSON.stringify(step.input)??"{}")+") { response -> zState_"+scope+"["+q(resultKey)+"] = response; runZStep_"+scope+"(task, "+(index+1)+") }; return }");
+    taskLines.push("        "+index+" -> { runZApiRequest("+q(JSON.stringify(step.input) as string)+") { response -> zState_"+scope+"["+q(resultKey)+"] = response; runZStep_"+scope+"(task, "+(index+1)+") }; return }");
    }else diagnostics.push("Native Android build blocked: capability '"+step.capability+"' has no native Android adapter yet.");
   });
   taskLines.push("        else -> { "+(transition?"showPage("+q(transition.page)+")":"Unit")+" }","      }");
