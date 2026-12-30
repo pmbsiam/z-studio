@@ -35,7 +35,7 @@ async function main() {
     // Exercise real pointer hit-testing on the toolbar at common Windows window sizes.
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(1180, 820));
     await page.getByRole("button", { name: /^New$/ }).click();
-    await page.getByText(/New Z file/).waitFor();
+    await page.getByText("New Z file", { exact: true }).waitFor();
 
     // Verify the editor receives input at its actual screen coordinates.
     const editor = page.locator(".monaco-editor");
