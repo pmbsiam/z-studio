@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { mkdtemp, rm } = require("node:fs/promises");
+const { mkdtemp, rm, realpath } = require("node:fs/promises");
 const { tmpdir } = require("node:os");
 const { join } = require("node:path");
 const { runZTerminalCommand } = require("../.test-dist/main/z-terminal.js");
@@ -11,7 +11,7 @@ test("integrated terminal executes a submitted host command in the opened projec
     const result = await runZTerminalCommand("node -e \"console.log('z-terminal-ok')\"", directory);
     assert.equal(result.exitCode, 0);
     assert.match(result.output, /z-terminal-ok/);
-    assert.equal(result.cwd, directory);
+    assert.equal(result.cwd, await realpath(directory));
     assert.equal(result.timedOut, false);
   } finally {
     await rm(directory, { recursive: true, force: true });
