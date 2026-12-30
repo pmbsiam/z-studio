@@ -8,7 +8,7 @@
     "dev": "electron-vite dev",
     "build": "tsc --noEmit && electron-vite build",
     "preview": "electron-vite preview",
-    "dist:win": "npm run build && npm run security:scan && electron-builder --win nsis portable --publish never",
+    "dist:win": "npm run build && npm run security:scan && electron-builder --win nsis portable --publish never && node scripts/check-installer-size.mjs release",
     "typecheck": "tsc --noEmit",
     "test": "tsc --noEmit false --target ES2022 --module commonjs --moduleResolution node --strict --skipLibCheck --outDir .test-dist src/compiler/types.ts src/compiler/lexer.ts src/compiler/parser.ts src/compiler/semantic.ts src/compiler/project-resolver.ts src/compiler/project-compiler.ts src/compiler/project-linker.ts src/compiler/expression-types.ts src/compiler/behavior-runtime.ts src/compiler/behavior-lowering.ts src/runtime/capability-broker.ts src/runtime/platform.ts src/compiler/backends/web.ts src/compiler/backends/android.ts src/compiler/backends/desktop.ts src/compiler/backends/ios.ts src/main/supabase-rest.ts src/main/supabase-auth.ts src/main/z-api.ts src/main/z-terminal.ts && node --test tests/*.test.cjs && node scripts/verify-toolchain-manifest.mjs",
     "security:scan": "node scripts/scan-artifacts.mjs",
@@ -56,6 +56,10 @@
       {
         "from": "resources/gradle-wrapper.jar",
         "to": "gradle-wrapper.jar"
+      },
+      {
+        "from": "scripts/create-msix.ps1",
+        "to": "create-msix.ps1"
       }
     ],
     "win": {
