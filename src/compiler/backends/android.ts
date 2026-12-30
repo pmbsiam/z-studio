@@ -59,7 +59,11 @@ function behaviorCode(file:ZResolvedFile,pages:string[],diagnostics:string[],sco
     taskLines.push("        "+index+" -> { zState["+q(step.key)+"] = "+v+"; runZStep(task, "+(index+1)+") }");
    }else if(step.kind==="navigate")taskLines.push("        "+index+" -> { showPage("+q(step.page)+"); return }");
    else if(step.kind==="wait")taskLines.push("        "+index+" -> { Handler(Looper.getMainLooper()).postDelayed({ runZStep(task, "+(index+1)+") }, "+step.milliseconds+"L); return }");
-   else diagnostics.push("Native Android build blocked: capability '"+step.capability+"' has no native Android adapter yet.");
+   else if(step.kind==="call capability"&&step.capability==="apiRequest"){
+    const input=step.input&&typeof step.input==="object"?step.input as Record<string,unknown>:{};
+    const resultKey=typeof input.resultKey==="string"&&/^[A-Za-z][A-Za-z0-9]{0,63}$/.test(input.resultKey)?input.resultKey:"apiResponse";
+    taskLines.push("        "+index+" -> { runZApiRequest("+q(JSON.stringify(step.input))+") { response -> zState_"+scope+"["+q(resultKey)+"] = response; runZStep_"+scope+"(task, "+(index+1)+") }; return }");
+   }else diagnostics.push("Native Android build blocked: capability '"+step.capability+"' has no native Android adapter yet.");
   });
   taskLines.push("        else -> { "+(transition?"showPage("+q(transition.page)+")":"Unit")+" }","      }");
  }
@@ -98,13 +102,43 @@ export function generateZAndroidProject(project:ZProjectResult,applicationId="co
  const kotlin=[
   "package "+pkg,"import android.app.Activity","import android.os.Bundle","import android.graphics.Color",
   "import android.os.Handler","import android.os.Looper","import android.view.View","import android.view.ViewGroup","import android.view.MotionEvent",
-  "import android.widget.Button","import android.widget.EditText","import android.widget.ImageView","import android.widget.LinearLayout","import android.widget.TextView","import android.widget.VideoView","import java.io.File","import java.io.FileOutputStream","import android.media.MediaPlayer","import android.net.Uri",
+  "import android.widget.Button","import android.widget.EditText","import android.widget.ImageView","import android.widget.LinearLayout","import android.widget.TextView","import android.widget.VideoView","import java.io.File","import java.io.FileOutputStream","import java.io.ByteArrayOutputStream","import java.net.URL","import java.net.InetAddress","import javax.net.ssl.HttpsURLConnection","import android.util.Base64","import org.json.JSONObject","import org.json.JSONTokener","import android.media.MediaPlayer","import android.net.Uri",
   "","class MainActivity : Activity() {",
   " override fun onCreate(savedInstanceState: Bundle?) { super.onCreate(savedInstanceState); showPage("+q(project.entry)+") }",
   " private val zPlayers = mutableListOf<MediaPlayer>()",
   " private fun mediaFile(name:String): File { val target=File(cacheDir,name); target.parentFile?.mkdirs(); if(!target.exists()) assets.open(name).use { input -> FileOutputStream(target).use { output -> input.copyTo(output) } }; return target }",
   " override fun onDestroy(){ zPlayers.toList().forEach { try { it.release() } catch (_:Exception) {} }; zPlayers.clear(); super.onDestroy() }",
   " private fun dp(value: Float): Int = (value * resources.displayMetrics.density).toInt()",
+  " private fun runZApiRequest(config:String, done:(String)->Unit) {",
+  "  Thread {",
+  "   val result = try {",
+  "    val request = JSONObject(config)",
+  "    if (request.has(\"secretName\")) throw IllegalArgumentException(\"Project desktop secrets are not bundled into mobile apps; use a user token or trusted backend proxy.\")",
+  "    val url = URL(request.getString(\"url\"))",
+  "    if (url.protocol != \"https\") throw IllegalArgumentException(\"Z API requests require HTTPS.\")",
+  "    if (InetAddress.getAllByName(url.host).any { it.isAnyLocalAddress || it.isLoopbackAddress || it.isLinkLocalAddress || it.isSiteLocalAddress || it.isMulticastAddress }) throw IllegalArgumentException(\"Private API destinations are blocked.\")",
+  "    val method = request.optString(\"method\", \"GET\").uppercase()",
+  "    if (method !in setOf(\"GET\",\"POST\",\"PUT\",\"PATCH\",\"DELETE\",\"HEAD\")) throw IllegalArgumentException(\"Unsupported API method.\")",
+  "    val connection = url.openConnection() as HttpsURLConnection",
+  "    connection.instanceFollowRedirects = false",
+  "    val timeout = request.optInt(\"timeoutMs\", 20000).coerceIn(1000, 60000)",
+  "    connection.connectTimeout = timeout; connection.readTimeout = timeout; connection.requestMethod = method",
+  "    val headers = request.optJSONObject(\"headers\")",
+  "    if (headers != null) { val keys = headers.keys(); while (keys.hasNext()) { val key = keys.next(); if (key.lowercase() in setOf(\"host\",\"content-length\",\"cookie\",\"authorization\",\"x-api-key\",\"api-key\")) throw IllegalArgumentException(\"Sensitive API headers must not be hardcoded into a mobile app.\"); connection.setRequestProperty(key, headers.getString(key)) } }",
+  "    if (request.has(\"body\")) { if (method == \"GET\" || method == \"HEAD\") throw IllegalArgumentException(\"GET and HEAD requests cannot contain a body.\"); val body = if (request.optString(\"bodyFormat\") == \"text\") request.optString(\"body\") else request.get(\"body\").toString(); val bytes = body.toByteArray(Charsets.UTF_8); if (bytes.size > 1048576) throw IllegalArgumentException(\"API request body exceeds 1 MiB.\"); if (!connection.requestProperties.keys.any { it.equals(\"Content-Type\", true) }) connection.setRequestProperty(\"Content-Type\", if (request.optString(\"bodyFormat\") == \"text\") \"text/plain; charset=utf-8\" else \"application/json\"); connection.doOutput = true; connection.outputStream.use { it.write(bytes) } }",
+  "    val status = connection.responseCode",
+  "    if (status in 300..399) throw IllegalArgumentException(\"API redirects are blocked.\")",
+  "    val stream = if (status >= 400) connection.errorStream else connection.inputStream",
+  "    val output = ByteArrayOutputStream()",
+  "    if (stream != null) stream.use { input -> val buffer = ByteArray(8192); while (true) { val count = input.read(buffer); if (count < 0) break; if (output.size() + count > 5242880) throw IllegalArgumentException(\"API response exceeds 5 MiB.\"); output.write(buffer, 0, count) } }",
+  "    val bytes = output.toByteArray(); val text = String(bytes, Charsets.UTF_8); val contentType = (connection.contentType ?: \"\").lowercase()",
+  "    val format = request.optString(\"responseFormat\", \"auto\").let { if (it != \"auto\") it else when { contentType.contains(\"json\") -> \"json\"; contentType.contains(\"xml\") -> \"xml\"; contentType.startsWith(\"text/\") -> \"text\"; else -> \"binary\" } }",
+  "    val data: Any = when (format) { \"json\" -> JSONTokener(text).nextValue(); \"xml\", \"text\" -> text; \"binary\" -> Base64.encodeToString(bytes, Base64.NO_WRAP); else -> throw IllegalArgumentException(\"Unknown API response format.\") }",
+  "    JSONObject().put(\"ok\", status in 200..299).put(\"status\", status).put(\"format\", format).put(\"data\", data).toString()",
+  "   } catch (error: Exception) { JSONObject().put(\"error\", error.message ?: \"API request failed\").toString() }",
+  "   runOnUiThread { done(result) }",
+  "  }.start()",
+  " }",
   " private fun showPage(page: String) {","  val view: View = when (page) {",functions,
   "   else -> buildPage_"+project.entry+"()","  }","  setContentView(view)"," }",
   methods.join("\n"),behavior.join("\n"),"}"
@@ -117,7 +151,7 @@ export function generateZAndroidProject(project:ZProjectResult,applicationId="co
  files.set("gradlew",'#!/bin/sh\nAPP_HOME=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)\nexec java -classpath "$APP_HOME/gradle/wrapper/gradle-wrapper.jar" org.gradle.wrapper.GradleWrapperMain "$@"\n');
  files.set("gradlew.bat",'@echo off\r\nset APP_HOME=%~dp0\r\njava -classpath "%APP_HOME%gradle\\wrapper\\gradle-wrapper.jar" org.gradle.wrapper.GradleWrapperMain %*\r\n');
  files.set("app/build.gradle.kts",'plugins { id("com.android.application"); id("org.jetbrains.kotlin.android") }\nandroid { namespace = "'+pkg+'"; compileSdk = 35; defaultConfig { applicationId = "'+pkg+'"; minSdk = 23; targetSdk = 35; versionCode = 1; versionName = "1.0" }; compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 } }\nkotlin { jvmToolchain(17) }\n');
- files.set("app/src/main/AndroidManifest.xml",'<?xml version="1.0" encoding="utf-8"?>\n<manifest xmlns:android="http://schemas.android.com/apk/res/android"><application android:theme="@android:style/Theme.Material.Light.NoActionBar" android:label="Z App"><activity android:name=".MainActivity" android:exported="true"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity></application></manifest>\n');
+ files.set("app/src/main/AndroidManifest.xml",'<?xml version="1.0" encoding="utf-8"?>\n<manifest xmlns:android="http://schemas.android.com/apk/res/android"><uses-permission android:name="android.permission.INTERNET"/><application android:theme="@android:style/Theme.Material.Light.NoActionBar" android:label="Z App"><activity android:name=".MainActivity" android:exported="true"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity></application></manifest>\n');
  files.set("app/src/main/java/"+pkg.replace(/\./g,"/")+"/MainActivity.kt",kotlin);
  for(const binding of bindings)files.set("app/src/main/assets/zmedia/"+binding.resourceName,binding.bytes);
  files.set("README.md","# Z Native Android project\n\nNative Kotlin Android Views project. No WebView is used.\n\nRequires JDK 17 and Android SDK Platform 35 / Build Tools 35.0.0. The included Gradle 8.9 wrapper downloads its distribution on first build. Run gradlew.bat assembleDebug on Windows or ./gradlew assembleDebug on Linux/macOS for a debug APK at app/build/outputs/apk/debug/app-debug.apk. Run gradlew.bat bundleDebug or ./gradlew bundleDebug for a debug-signed Android App Bundle at app/build/outputs/bundle/debug/app-debug.aab.\n\nThe debug AAB is for testing; configure your own upload keystore and release signing before publishing to Google Play. Unsupported native media and capability behavior is reported rather than silently simulated.\n");
