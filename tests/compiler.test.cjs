@@ -5,6 +5,7 @@ const { analyzeZDocument } = require("../.test-dist/compiler/semantic.js");
 const { loadZProject } = require("../.test-dist/compiler/project-resolver.js");
 const { createZBehaviorRuntime, ZBehaviorConfigurationError } = require("../.test-dist/compiler/behavior-runtime.js");
 const { lowerZBehavior } = require("../.test-dist/compiler/behavior-lowering.js");
+const { ZPlatformRegistry } = require("../.test-dist/runtime/platform.js");
 const { executeSupabaseQuery, validateSupabaseProjectUrl } = require("../.test-dist/main/supabase-rest.js");
 const { executeSupabaseAuth, createSupabasePkcePair, createSupabaseOAuthUrl } = require("../.test-dist/main/supabase-auth.js");
 const fs = require("node:fs/promises");
@@ -141,6 +142,30 @@ test("rejects malformed element reference identifiers", () => {
   assert.ok(result.diagnostics.some(item => item.code === "Z2009"));
 });
 
+test("platform registry accepts an explicit native iOS adapter", () => {
+  const registry = new ZPlatformRegistry();
+  const adapter = { platform: "ios", start: async () => {}, stop: async () => {}, navigate: async () => {}, hasNativeCapability: () => false };
+  registry.register(adapter);
+  assert.equal(registry.get("ios"), adapter);
+});
+
+test("semantic analysis enforces case-sensitive canonical element and property names", () => {
+  const parsed = parseZSource("Button..\n  Width: 40px.\nButton..");
+  const semantic = analyzeZDocument(parsed.ast);
+  assert.ok(semantic.diagnostics.some(item => item.code === "Z3016"));
+  assert.ok(semantic.diagnostics.some(item => item.code === "Z3017"));
+});
+
+test("semantic analysis rejects conditional syntax without introducing conditional grammar", () => {
+  for (const keyword of ["if", "else", "elseif", "switch", "case", "when"]) {
+    const parsed = parseZSource(keyword + "..\n" + keyword + "..");
+    const semantic = analyzeZDocument(parsed.ast);
+    assert.ok(semantic.diagnostics.some(item => item.code === "Z3015"), keyword);
+  }
+  const property = analyzeZDocument(parseZSource("if: true.").ast);
+  assert.ok(property.diagnostics.some(item => item.code === "Z3015"));
+});
+
 test("semantic analysis applies last-declaration-wins and collects page references", () => {
   const parsed = parseZSource(`div...
   button..
@@ -156,6 +181,32 @@ div...`, "index.z");
   assert.equal(semantic.symbols.has("saveButton"), true);
   assert.equal(semantic.effectiveProperties.get("saveButton").get("width").value, "60%");
   assert.deepEqual(semantic.pageReferences.map(item => item.name), ["profile"]);
+});
+
+test("validates author-defined receiving and sending data attributes", () => {
+  const parsed = parseZSource(`receiving data...
+  api service: Firebase.
+  value: SECURE_CREDENTIAL_REFERENCE.
+  format: .json.
+receiving data...
+sending data...
+  api service: Firebase.
+  value: SECURE_CREDENTIAL_REFERENCE.
+  format: .mp4.
+sending data...`);
+  assert.equal(parsed.ok, true);
+  const semantic = analyzeZDocument(parsed.ast);
+  assert.equal(semantic.diagnostics.length, 0, semantic.diagnostics.map(x => x.message).join("; "));
+});
+
+test("rejects incomplete or malformed author-defined data blocks", () => {
+  const parsed = parseZSource(`receiving data...
+  api service: Firebase.
+  format: json.
+receiving data...`);
+  const semantic = analyzeZDocument(parsed.ast);
+  assert.ok(semantic.diagnostics.some(item => item.code === "Z3009"));
+  assert.ok(semantic.diagnostics.some(item => item.code === "Z3014"));
 });
 
 test("semantic analysis reports invalid dimensions and unsupported positions", () => {

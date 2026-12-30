@@ -4,6 +4,13 @@ on:
     branches: [main]
     paths:
       - "android-ide/**"
+      - "scripts/verify-artifacts.mjs"
+      - ".github/workflows/android-ide-apk.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "android-ide/**"
+      - "scripts/verify-artifacts.mjs"
       - ".github/workflows/android-ide-apk.yml"
   workflow_dispatch:
 permissions:
@@ -39,8 +46,28 @@ jobs:
         run: test -s android-ide/build/generated-z-app/app/build/outputs/apk/debug/app-debug.apk
       - name: Build the native Z Studio IDE APK
         run: gradle --no-daemon --stacktrace -p android-ide :app:assembleDebug
-      - name: Verify APK
-        run: test -s android-ide/app/build/outputs/apk/debug/app-debug.apk
+      - name: Verify Z Studio IDE APK container
+        run: node scripts/verify-artifacts.mjs android android-ide/app/build/outputs/apk/debug
+      - name: Install and launch generated app and IDE on emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          script: |
+            adb install -r android-ide/build/generated-z-app/app/build/outputs/apk/debug/app-debug.apk
+            adb shell am start -W -n com.pmbsiam.zgenerated/.MainActivity
+            sleep 4
+            test -n "$(adb shell pidof com.pmbsiam.zgenerated)"
+            adb install -r android-ide/app/build/outputs/apk/debug/app-debug.apk
+            adb shell am start -W -n com.pmbsiam.zstudio/.MainActivity
+            sleep 8
+            test -n "$(adb shell pidof com.pmbsiam.zstudio)"
+            if adb logcat -d -s AndroidRuntime:E | grep -q "FATAL EXCEPTION"; then
+              adb logcat -d -s AndroidRuntime:E
+              exit 1
+            fi
       - name: Upload Z Studio IDE APK
         uses: actions/upload-artifact@v4
         with:

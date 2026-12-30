@@ -1,6 +1,6 @@
 import type { ZCapabilityBroker, ZCapabilityName } from "./capability-broker";
 
-export type ZPlatformKind = "web" | "windows" | "macos" | "linux" | "android";
+export type ZPlatformKind = "web" | "windows" | "macos" | "linux" | "android" | "ios";
 export type ZPlatformAdapter = {
   readonly platform: ZPlatformKind;
   start(projectId: string, broker: ZCapabilityBroker): Promise<void>;
@@ -18,7 +18,7 @@ export class ZPlatformRegistry {
   private adapters = new Map<ZPlatformKind, ZPlatformAdapter>();
 
   register(adapter: ZPlatformAdapter): void {
-    if (!adapter || !["web", "windows", "macos", "linux", "android"].includes(adapter.platform) ||
+    if (!adapter || !["web", "windows", "macos", "linux", "android", "ios"].includes(adapter.platform) ||
         typeof adapter.start !== "function" || typeof adapter.stop !== "function" ||
         typeof adapter.navigate !== "function" || typeof adapter.hasNativeCapability !== "function") {
       throw new TypeError("Invalid platform adapter.");

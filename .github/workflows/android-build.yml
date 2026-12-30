@@ -1,4 +1,4 @@
-name: Android APK build
+name: Android APK and AAB build
 on:
   push:
     branches: [main]
@@ -38,14 +38,40 @@ jobs:
         run: |
           npm run typecheck
           npm test
-      - name: Build a generated Kotlin project into a real debug APK
+      - name: Build generated Kotlin project into debug APK and AAB
         env:
           ANDROID_APK_ARTIFACT_PATH: ${{ github.workspace }}/artifacts/Z-Studio-Android-Smoke.apk
+          ANDROID_AAB_ARTIFACT_PATH: ${{ github.workspace }}/artifacts/Z-Studio-Android-Smoke.aab
         run: node scripts/android-build-smoke.cjs
-      - name: Upload installable Android debug APK
+      - name: Verify generated APK and AAB containers
+        run: |
+          node scripts/verify-artifacts.mjs android artifacts
+          node scripts/verify-artifacts.mjs android-aab artifacts
+          unzip -t artifacts/Z-Studio-Android-Smoke.aab
+          unzip -Z1 artifacts/Z-Studio-Android-Smoke.aab | grep -Fx "base/manifest/AndroidManifest.xml"
+          unzip -Z1 artifacts/Z-Studio-Android-Smoke.aab | grep -Fx "BundleConfig.pb"
+      - name: Install and launch generated APK on Android emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          script: |
+            adb install -r artifacts/Z-Studio-Android-Smoke.apk
+            adb shell am start -W -n com.pmbsiam.zbuildsmoke/.MainActivity
+            sleep 5
+            test -n "$(adb shell pidof com.pmbsiam.zbuildsmoke)"
+            if adb logcat -d -s AndroidRuntime:E | grep -q "FATAL EXCEPTION"; then
+              adb logcat -d -s AndroidRuntime:E
+              exit 1
+            fi
+      - name: Upload installable Android debug APK and AAB
         uses: actions/upload-artifact@v4
         with:
-          name: Z-Studio-Android-Debug-APK
-          path: artifacts/Z-Studio-Android-Smoke.apk
+          name: Z-Studio-Android-Debug-APK-AAB
+          path: |
+            artifacts/Z-Studio-Android-Smoke.apk
+            artifacts/Z-Studio-Android-Smoke.aab
           if-no-files-found: error
           retention-days: 14
