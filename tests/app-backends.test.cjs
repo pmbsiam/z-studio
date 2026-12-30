@@ -51,6 +51,28 @@ div...
  }finally{await fs.rm(root,{recursive:true,force:true});}
 });
 
+test("Android backend lowers Z apiRequest to a real HTTPS native runtime",async()=>{
+ const root=await fs.mkdtemp(path.join(os.tmpdir(),"z-android-api-"));
+ try{
+  await fs.writeFile(path.join(root,"index.z"),`button..
+  id: loadData.
+button..
+work: element:#loadData task:#loadTask.
+task: #loadTask action:#loadFlow.
+action: #loadFlow call capability apiRequest input {"url":"https://api.example.com/v1/items","method":"GET","responseFormat":"json"}.
+activity: element:#loadData on click task:#loadTask.
+`);
+  const project=await loadZProject(root),result=generateZAndroidProject(project);
+  assert.ok(result.files.size>0,result.diagnostics.join("\\n"));
+  const kotlin=result.files.get("app/src/main/java/com/pmbsiam/zapp/MainActivity.kt");
+  assert.match(kotlin,/HttpsURLConnection/);
+  assert.match(kotlin,/runZApiRequest/);
+  assert.match(kotlin,/JSONTokener/);
+  assert.match(kotlin,/zState_index\["apiResponse"\]/);
+  assert.match(result.files.get("app/src/main/AndroidManifest.xml"),/android.permission.INTERNET/);
+ }finally{await fs.rm(root,{recursive:true,force:true});}
+});
+
 test("Android backend refuses native capability calls without an adapter",async()=>{
  const root=await fs.mkdtemp(path.join(os.tmpdir(),"z-android-capability-"));
  try{
