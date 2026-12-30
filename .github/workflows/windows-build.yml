@@ -35,13 +35,22 @@ jobs:
         run: npm run security:scan
       - name: Verify Windows executable formats
         run: node scripts/verify-artifacts.mjs windows release
+      - name: Create and verify unsigned MSIX package
+        shell: pwsh
+        run: ./scripts/create-msix.ps1
+      - name: Enforce installer size budget and scan all packages
+        run: |
+          node scripts/check-installer-size.mjs release
+          npm run security:scan
       # Publish verified EXEs before optional UI smoke tests, so a UI-test regression
       # cannot hide already-built Windows packages from the user.
       - name: Upload Windows packages
         uses: actions/upload-artifact@v4
         with:
           name: Z-Studio-Windows
-          path: release/*.exe
+          path: |
+            release/*.exe
+            release/*.msix
           if-no-files-found: error
           retention-days: 14
       - name: Test local Monaco editor and Windows pointer hit targets
