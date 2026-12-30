@@ -1,13 +1,23 @@
 const assert = require("node:assert/strict");
 const path = require("node:path");
+const { pathToFileURL } = require("node:url");
 const { _electron: electron } = require("playwright");
 
 async function main() {
   const root = path.resolve(__dirname, "..");
+  // The smoke test runs an unpackaged Electron process against the already-built
+  // local renderer. Set the same trusted file URL that the packaged app loads;
+  // otherwise the main process correctly rejects privileged IPC from an
+  // unconfigured development renderer and toolbar actions cannot complete.
+  const rendererUrl = pathToFileURL(path.join(root, "out", "renderer", "index.html")).href;
   const app = await electron.launch({
     args: [root],
     executablePath: require("electron"),
-    env: { ...process.env, ELECTRON_DISABLE_SECURITY_WARNINGS: "1" },
+    env: {
+      ...process.env,
+      ELECTRON_DISABLE_SECURITY_WARNINGS: "1",
+      ELECTRON_RENDERER_URL: rendererUrl
+    },
     timeout: 60_000
   });
   try {
