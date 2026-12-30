@@ -112,6 +112,9 @@ export default function App() {
   const [secretValue,setSecretValue]=useState("");
   const [status,setStatus]=useState("Ready");
   const [consoleOpen,setConsoleOpen]=useState(true);
+  const [previewDevice,setPreviewDevice]=useState<"phone"|"tablet"|"desktop">("phone");
+  const [activeTool,setActiveTool]=useState<"explorer"|"search"|"structure"|"build">("explorer");
+  const [searchText,setSearchText]=useState("");
   const [terminalOpen,setTerminalOpen]=useState(false);
   const [terminalCommand,setTerminalCommand]=useState("");
   const [terminalOutput,setTerminalOutput]=useState("Z Studio Terminal · Commands run in the opened project directory.\\n");
@@ -473,9 +476,33 @@ export default function App() {
     </header>
     <div className="menubar"><span>File</span><span>Edit</span><span>Selection</span><span>View</span><span>Run</span><span>Help</span><div className="spacer"/><span className="workspace-label">Z LANGUAGE PROJECT <ChevronDown size={13}/></span></div>
     <main className="workbench">
-      <aside className="activitybar"><div className="active"><FileCode2/></div><div><Search/></div><div><Braces/></div><div><Activity/></div><div className="bottom"><Settings2/></div></aside>
-      <aside className="sidebar"><div className="side-heading">EXPLORER <ChevronDown size={13}/></div><div className="project-name"><ChevronDown size={13}/> {projectOpen?"PROJECT · index.z":"Z PROJECT"}</div>{projectOpen&&<div className="explorer-actions"><button title="New page" onClick={createProjectFile}><FilePlus size={13}/></button><button title="Rename selected page" onClick={renameProjectFile} disabled={!projectOpen||tab.name.toLowerCase()==="index.z"}><Pencil size={13}/></button><button title="Delete selected page" onClick={deleteProjectFile} disabled={!projectOpen||tab.name.toLowerCase()==="index.z"}><Trash2 size={13}/></button></div>}{projectOpen ? Object.keys(projectFiles).sort((a,b)=>a==="index"?-1:b==="index"?1:a.localeCompare(b)).map(name=><div key={name} className={"file-row "+(tab.name===name+".z"?"selected":"")} onClick={()=>selectProjectFile(name)}><FileCode2 size={15}/>{name}.z{tab.name===name+".z"&&dirty&&<i>●</i>}</div>) : <div className="file-row selected"><FileCode2 size={15}/>{tab.name}{dirty&&<i>●</i>}</div>}<div className="side-note">{projectOpen?Object.keys(projectFiles).length+" resolved project page(s).":"Open a project folder containing index.z to load linked pages."}</div>
-        <div className="outline"><span>OUTLINE</span><small>Structure appears here as Z parsing is added.</small></div>
+      <aside className="activitybar">
+        <button title="Project Explorer" className={activeTool==="explorer"?"active":""} onClick={()=>setActiveTool("explorer")}><FileCode2/></button>
+        <button title="Search in project" className={activeTool==="search"?"active":""} onClick={()=>setActiveTool("search")}><Search/></button>
+        <button title="Structure" className={activeTool==="structure"?"active":""} onClick={()=>setActiveTool("structure")}><Braces/></button>
+        <button title="Build tools" className={activeTool==="build"?"active":""} onClick={()=>{setActiveTool("build");void openBuildCenter();}}><Activity/></button>
+        <button title="Settings" className="bottom" onClick={()=>setStatus("Settings are available from the File and Build menus.")}><Settings2/></button>
+      </aside>
+      <aside className="sidebar">
+        <div className="side-heading">{activeTool==="explorer"?"PROJECT":activeTool==="search"?"SEARCH":activeTool==="structure"?"STRUCTURE":"BUILD"} <ChevronDown size={13}/></div>
+        {activeTool==="explorer" ? <>
+          <div className="project-name"><ChevronDown size={13}/> {projectOpen?"PROJECT · index.z":"Z PROJECT"}</div>
+          {projectOpen&&<div className="explorer-actions"><button title="New page" onClick={createProjectFile}><FilePlus size={13}/></button><button title="Rename selected page" onClick={renameProjectFile} disabled={!projectOpen||tab.name.toLowerCase()==="index.z"}><Pencil size={13}/></button><button title="Delete selected page" onClick={deleteProjectFile} disabled={!projectOpen||tab.name.toLowerCase()==="index.z"}><Trash2 size={13}/></button></div>}
+          {projectOpen ? Object.keys(projectFiles).sort((a,b)=>a==="index"?-1:b==="index"?1:a.localeCompare(b)).map(name=><div key={name} className={"file-row "+(tab.name===name+".z"?"selected":"")} onClick={()=>selectProjectFile(name)}><FileCode2 size={15}/>{name}.z{tab.name===name+".z"&&dirty&&<i>●</i>}</div>) : <div className="file-row selected"><FileCode2 size={15}/>{tab.name}{dirty&&<i>●</i>}</div>}
+          <div className="side-note">{projectOpen?Object.keys(projectFiles).length+" resolved project page(s).":"Open a project folder containing index.z to load linked pages."}</div>
+        </> : activeTool==="search" ? <>
+          <div className="tool-search"><input value={searchText} onChange={event=>setSearchText(event.target.value)} placeholder="Find project file…" autoComplete="off"/></div>
+          {Object.keys(projectFiles).filter(name=>(name+".z").toLowerCase().includes(searchText.toLowerCase())).sort().map(name=><div key={name} className="file-row" onClick={()=>selectProjectFile(name)}><Search size={14}/>{name}.z</div>)}
+          {!projectOpen&&<div className="side-note">Open a project to search its files.</div>}
+        </> : activeTool==="structure" ? <>
+          <div className="project-name">{tab.name}</div>
+          {[...compilation.semantic.symbols.keys()].map(id=><div key={id} className="file-row"><Braces size={14}/>{id}</div>)}
+          {!compilation.semantic.symbols.size&&<div className="side-note">Element IDs appear here as you write Z UI declarations.</div>}
+        </> : <>
+          <div className="side-note">Build, export and validate the current Z project.</div>
+          <button className="sidebar-action" onClick={openBuildCenter} disabled={!projectOpen}><Package size={14}/> Open Build Center</button>
+          <button className="sidebar-action" onClick={openWebExport} disabled={!projectOpen}><Globe size={14}/> Web / PWA Export</button>
+        </>}
       </aside>
       <section className="editor-area"><div className="tabbar"><div className="tab active"><FileCode2 size={14}/>{tab.name}{dirty&&<i>●</i>}<span className="close">×</span></div><div className="editor-tools"><span>UTF-8</span><span> Z</span></div></div>
         <div className="editor-wrap"><Editor height="100%" loading={<div className="editor-loading" role="status">Starting local Z editor…</div>} language="z-language" theme="z-studio-dark" beforeMount={registerZLanguage} onMount={handleEditorMount} value={tab.content} onChange={v=>{setTab({...tab,content:v??""});setDirty(true);}} options={{fontSize:14,fontFamily:"JetBrains Mono, Consolas, monospace",minimap:{enabled:true},padding:{top:18},lineNumbers:"on",scrollBeyondLastLine:false,wordWrap:"on",automaticLayout:true,tabSize:2,renderLineHighlight:"all"}} /></div>
@@ -483,7 +510,7 @@ export default function App() {
           {compilation.diagnostics.map((item, index) => <p key={item.code + "-" + item.start.line + "-" + index} className="muted">{item.code} · {item.start.line}:{item.start.column} · {item.message}</p>)}
           {projectDiagnostics.map((item,index)=><p key={"project-"+index} className="muted">{item.code} · {item.start.file}:{item.start.line}:{item.start.column} · {item.message}</p>)}{lowering.diagnostics.map((item,index)=><p key={"lower-"+index} className="muted">{item.code} · {item.start.line}:{item.start.column} · {item.message}</p>)}<p className="muted">Behavior compiler: {lowering.ok ? "typed IR generated" : "IR blocked by behavior diagnostics"} · Preview runtime: {behaviorRuntime ? "ready" : "not active"}. Registered desktop capabilities: clipboardWriteText, Supabase PostgREST and secure multi-format HTTPS apiRequest (project secrets required for private APIs).</p></div>)}</div>
       </section>
-      <aside className="preview"><div className="preview-head"><span><Smartphone size={14}/> LIVE PREVIEW</span><span className="preview-tag">9:16</span></div><div className="phone-frame"><div className="phone-screen">{compilation.ok ? <ZPreview document={compilation.ast} onActivity={(elementId,trigger)=>{if(behaviorRuntime)void behaviorRuntime.dispatch(elementId,trigger);}} /> : <div className="preview-placeholder"><div className="preview-icon"><Code2 size={25}/></div><b>Preview paused</b><p>Fix the Z syntax diagnostics to refresh the preview.</p></div>}</div></div><div className="preview-foot">MOBILE CANVAS · 9:16</div></aside>
+      <aside className="preview"><div className="preview-head"><span><Smartphone size={14}/> LIVE PREVIEW</span><select className="preview-device-select" value={previewDevice} onChange={event=>setPreviewDevice(event.target.value as "phone"|"tablet"|"desktop")}><option value="phone">Phone · 9:16</option><option value="tablet">Tablet · 3:4</option><option value="desktop">Desktop · 16:9</option></select></div><div className={"phone-frame "+previewDevice}><div className="phone-screen">{compilation.ok ? <ZPreview document={compilation.ast} onActivity={(elementId,trigger)=>{if(behaviorRuntime)void behaviorRuntime.dispatch(elementId,trigger);}} /> : <div className="preview-placeholder"><div className="preview-icon"><Code2 size={25}/></div><b>Preview paused</b><p>Fix the Z syntax diagnostics to refresh the preview.</p></div>}</div></div><div className="preview-foot">{previewDevice==="phone"?"PHONE CANVAS · 9:16":previewDevice==="tablet"?"TABLET CANVAS · 3:4":"DESKTOP CANVAS · 16:9"}</div></aside>
     </main>
     <footer className="statusbar"><span><Braces size={13}/> Z</span><span>{lines} lines</span><span>{tab.content.length} characters</span><div className="spacer"/><span>{status}</span><span>Windows · Desktop</span></footer>
 
