@@ -60,7 +60,7 @@ function behaviorCode(file:ZResolvedFile,pages:string[],diagnostics:string[],sco
    }else if(step.kind==="navigate")taskLines.push("        "+index+" -> { showPage("+q(step.page)+"); return }");
    else if(step.kind==="wait")taskLines.push("        "+index+" -> { Handler(Looper.getMainLooper()).postDelayed({ runZStep(task, "+(index+1)+") }, "+step.milliseconds+"L); return }");
    else if(step.kind==="call capability"&&step.capability==="apiRequest"){
-    if(!step.input||typeof step.input!=="object"||Array.isArray(step.input)){diagnostics.push("Native Android build blocked: apiRequest requires a JSON object input.");return@forEach;}
+    if(!step.input||typeof step.input!=="object"||Array.isArray(step.input)){diagnostics.push("Native Android build blocked: apiRequest requires a JSON object input.");return;}
     const input=step.input as Record<string,unknown>;
     const resultKey=typeof input.resultKey==="string"&&/^[A-Za-z][A-Za-z0-9]{0,63}$/.test(input.resultKey)?input.resultKey:"apiResponse";
     taskLines.push("        "+index+" -> { runZApiRequest("+q(JSON.stringify(step.input)??"{}")+") { response -> zState_"+scope+"["+q(resultKey)+"] = response; runZStep_"+scope+"(task, "+(index+1)+") }; return }");
