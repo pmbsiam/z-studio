@@ -1,11 +1,11 @@
-param([string]$SourceDirectory="",[string]$OutputPath="",[string]$Version="",[string]$PackageName="PMBSIAM.ZStudio",[string]$Publisher="CN=PMB SIAM",[string]$DisplayName="Z Studio",[string]$Description="IntelliJ-inspired IDE for the Z programming language")
+param([string]$SourceDirectory="",[string]$OutputPath="",[string]$Version="",[string]$PackageName="PMBSIAM.ZStudio",[string]$Publisher="CN=PMB SIAM",[string]$DisplayName="Z Studio",[string]$Description="IntelliJ-inspired IDE for the Z programming language",[string]$ExecutableName="Z Studio.exe")
 $ErrorActionPreference = "Stop"
 $repoRoot = Split-Path -Parent $PSScriptRoot
 $unpacked = if ($SourceDirectory) { (Resolve-Path $SourceDirectory).Path } else { Join-Path $repoRoot "release/win-unpacked" }
-$release = Join-Path $repoRoot "release"
+$release = if ($OutputPath) { Split-Path -Parent $OutputPath } else { Join-Path $repoRoot "release" }
 $layout = Join-Path $release "msix-layout"
 $verify = Join-Path $release "msix-verify"
-if (-not (Test-Path (Join-Path $unpacked "Z Studio.exe"))) { throw "Windows app bundle is missing. Build the EXE package first." }
+if (-not (Test-Path (Join-Path $unpacked $ExecutableName))) { throw "Windows app bundle is missing its expected executable: $ExecutableName" }
 $packagePath = Join-Path $repoRoot "package.json"
 $package = if (Test-Path $packagePath) { Get-Content $packagePath -Raw | ConvertFrom-Json } else { $null }
 $packageVersion = if ($Version) { $Version } elseif ($package) { $package.version } else { "1.0.0" }
@@ -48,7 +48,7 @@ $manifest = @"
   <Dependencies><TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.17763.0" MaxVersionTested="10.0.26100.0" /></Dependencies>
   <Resources><Resource Language="en-us" /></Resources>
   <Applications>
-    <Application Id="ZStudio" Executable="Z Studio.exe" EntryPoint="Windows.FullTrustApplication">
+    <Application Id="ZStudio" Executable="$ExecutableName" EntryPoint="Windows.FullTrustApplication">
       <uap:VisualElements DisplayName="$DisplayName" Description="$Description" BackgroundColor="#171923" Square150x150Logo="Assets\Square150x150Logo.png" Square44x44Logo="Assets\Square44x44Logo.png">
         <uap:DefaultTile Wide310x150Logo="Assets\Wide310x150Logo.png" />
       </uap:VisualElements>
@@ -65,7 +65,7 @@ if ($LASTEXITCODE -ne 0 -or -not (Test-Path $output)) { throw "MakeAppx failed t
 New-Item -ItemType Directory -Path $verify -Force | Out-Null
 & $makeAppx.FullName unpack /p $output /d $verify
 if ($LASTEXITCODE -ne 0) { throw "MakeAppx could not unpack the generated MSIX for verification." }
-if (-not (Test-Path (Join-Path $verify "AppxManifest.xml")) -or -not (Test-Path (Join-Path $verify "Z Studio.exe"))) { throw "MSIX verification failed: manifest or application executable is missing." }
+if (-not (Test-Path (Join-Path $verify "AppxManifest.xml")) -or -not (Test-Path (Join-Path $verify $ExecutableName))) { throw "MSIX verification failed: manifest or application executable is missing." }
 Remove-Item $verify -Recurse -Force
 Write-Host ("Created and unpack-verified unsigned MSIX: " + $output)
 Write-Host "MSIX is unsigned. Install/deployment requires a trusted signing certificate."
