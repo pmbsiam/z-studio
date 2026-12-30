@@ -3,7 +3,7 @@
 Status: engineering requirement; not a claim that every toolchain is bundled today.
 
 ## User-facing requirement
-Z Studio targets six application outputs: Web, Android, iOS, Windows, macOS and Linux. There is no installer-size ceiling. Prefer complete, verified toolchains over small installers. A released installer should include every dependency that can legally and technically be bundled for its host. Dependencies that cannot be bundled must be provisioned automatically through a verified managed download or a configured remote build host; users should not have to manually install tools from a terminal.
+Z Studio targets six application outputs: Web, Android, iOS, Windows, macOS and Linux. V2 installer target: keep each base desktop installer below 1 GB. Bundle the Z compiler, IDE, runtime, language services and host-native essentials; provision large SDKs and optional toolchains as version-pinned, hash-verified downloads or through a configured remote build host. Do not include every platform SDK or emulator image in the base installer. Users should not need to manually install dependencies from a terminal for supported one-click workflows.
 
 ## Hard platform constraints
 - Xcode and the iOS SDK are macOS-only and governed by Apple's licensing. iOS device builds require a Mac/Xcode host and owner-provided signing credentials. Non-Mac hosts must use a configured remote Mac.
@@ -13,7 +13,7 @@ Z Studio targets six application outputs: Web, Android, iOS, Windows, macOS and 
 - Signing identities, private keys, Apple certificates, provisioning profiles and deployment tokens remain user-owned secrets. Never embed them in public installers or generated app binaries.
 - Every redistributed component must comply with its license and vendor redistribution terms.
 
-## Six-target dependency inventory
+## V2 installer-size budget\n- Hard target: each base installer must remain below 1,000,000,000 bytes. CI records compressed installer sizes and fails if the limit is exceeded.\n- SDK packs, emulator images, platform-specific signing assets and optional compilers are downloaded on demand and cached separately.\n- The base package must retain the Z compiler, IDE, local preview, core runtime, API bridge, terminal integration and build orchestration.\n\n## Six-target dependency inventory
 The machine-readable inventory is `resources/toolchains/manifest.json`. It declares the expected artifact formats, supported build hosts, required components, optional components, signing inputs and platform restrictions. A component marked `bundled` is only genuinely bundled when its path, SHA-256 and license metadata are present and verified. The manifest is an inventory, not proof of delivery.
 
 ## Packaging and provisioning model
