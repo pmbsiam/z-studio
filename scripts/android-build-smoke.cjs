@@ -47,7 +47,7 @@ div...
     await fs.mkdir(path.dirname(wrapperTarget), { recursive: true });
     await fs.copyFile(wrapperJar, wrapperTarget);
     await fs.chmod(path.join(root, "gradlew"), 0o700);
-    const run = spawnSync(path.join(root, "gradlew"), ["assembleDebug", "--no-daemon"], {
+    const run = spawnSync(path.join(root, "gradlew"), ["assembleDebug", "bundleDebug", "--no-daemon"], {
       cwd: root,
       encoding: "utf8",
       timeout: 20 * 60 * 1000,
@@ -60,6 +60,17 @@ div...
     const apk = path.join(root, "app", "build", "outputs", "apk", "debug", "app-debug.apk");
     const info = await fs.stat(apk);
     assert.ok(info.isFile() && info.size > 0, "Gradle produced no APK.");
+    const aab = path.join(root, "app", "build", "outputs", "bundle", "debug", "app-debug.aab");
+    const bundleInfo = await fs.stat(aab);
+    assert.ok(bundleInfo.isFile() && bundleInfo.size > 0, "Gradle produced no Android App Bundle.");
+    if (process.env.ANDROID_AAB_ARTIFACT_PATH) {
+      const artifactPath = path.resolve(process.env.ANDROID_AAB_ARTIFACT_PATH);
+      await fs.mkdir(path.dirname(artifactPath), { recursive: true });
+      await fs.copyFile(aab, artifactPath);
+      const artifactInfo = await fs.stat(artifactPath);
+      assert.ok(artifactInfo.isFile() && artifactInfo.size === bundleInfo.size, "AAB artifact copy failed verification.");
+      process.stdout.write("Android AAB artifact copied to " + artifactPath + "\\n");
+    }
     if (process.env.ANDROID_APK_ARTIFACT_PATH) {
       const artifactPath = path.resolve(process.env.ANDROID_APK_ARTIFACT_PATH);
       await fs.mkdir(path.dirname(artifactPath), { recursive: true });
@@ -68,7 +79,7 @@ div...
       assert.ok(artifactInfo.isFile() && artifactInfo.size === info.size, "APK artifact copy failed verification.");
       process.stdout.write("Android APK artifact copied to " + artifactPath + "\\n");
     }
-    process.stdout.write("Android Gradle smoke build passed; APK bytes: " + info.size + "\\n");
+    process.stdout.write("Android Gradle smoke build passed; APK bytes: " + info.size + ", AAB bytes: " + bundleInfo.size + "\\n");
   } finally {
     await fs.rm(root, { recursive: true, force: true });
   }

@@ -185,14 +185,14 @@ object ZIntegrationStore {
         val profile=apiProfiles(context).firstOrNull { it.name==profileName } ?: error("API profile not found.")
         val base=URL(profile.baseUrl)
         requirePublicHttpsHost(base.host)
-        require(method in setOf("GET","POST","PUT","DELETE")) { "Unsupported API HTTP method." }
+        require(method in setOf("GET","POST","PUT","PATCH","DELETE")) { "Unsupported API HTTP method." }
         require(path.length<=1024 && path.matches(Regex("[A-Za-z0-9_./?=&%-]*")) &&
-            !path.contains("..") && !path.startsWith("//") && !path.startsWith("http",true)) {
+            !path.contains("..") && !Regex("(?i)%2e|%2f|%5c").containsMatchIn(path) && !path.startsWith("//") && !path.startsWith("http",true)) {
             "Unsafe API relative path."
         }
         if(body!=null) {
-            require(method in setOf("POST","PUT") && body.toByteArray(Charsets.UTF_8).size<=16*1024) {
-                "JSON request body is allowed only for POST, PUT or PATCH and is limited to 64 KiB."
+            require(method in setOf("POST","PUT","PATCH") && body.toByteArray(Charsets.UTF_8).size<=16*1024) {
+                "JSON request body is allowed only for POST, PUT or PATCH and is limited to 16 KiB."
             }
             val parsed=runCatching {
                 val tokener=org.json.JSONTokener(body)

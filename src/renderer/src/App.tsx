@@ -1,5 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import Editor, { type OnMount } from "@monaco-editor/react";
+import Editor, { loader, type OnMount } from "@monaco-editor/react";
+import * as monaco from "monaco-editor";
+
+// Use the Monaco package bundled with the installer. Never fetch editor assets from a CDN.
+loader.config({ monaco });
 import type * as Monaco from "monaco-editor";
 import { Activity, Braces, ChevronDown, Code2, FileCode2, FilePlus, FolderOpen, Pencil, Plus, Save, Search, Settings2, Smartphone, Terminal, Trash2, KeyRound, UserRound, LogOut, Globe, Package, X, Link2, FileUp, FileSearch, Eye, Sparkles } from "lucide-react";
 import { registerZLanguage } from "./zLanguage";
@@ -30,6 +34,8 @@ declare global {
     setSecret: (name:string,value:string) => Promise<{saved:boolean;names:string[]}>;
     deleteSecret: (name:string) => Promise<{deleted:boolean;names:string[]}>;
     supabaseQuery: (input:unknown) => Promise<unknown>;
+    apiRequest: (input:unknown) => Promise<unknown>;
+    terminalRun: (command:string) => Promise<{command:string;cwd:string;exitCode:number|null;signal:string|null;output:string;durationMs:number;timedOut:boolean;truncated:boolean}>;
     supabaseAuthState: () => Promise<{authenticated:boolean;user:{id:string;email:string|null}|null;expiresAt:number|null}>;
     supabaseOAuth: (provider:string) => Promise<{opened:boolean}>;
     onSupabaseAuthCallback: (callback:(result:{ok:boolean;message:string})=>void) => (()=>void);
@@ -63,8 +69,8 @@ type WebAssetBinding={page:string;elementId:string;sourcePath:string;outputPath:
 type WebExportReport={ok:boolean;entry:string;diagnostics:string[];files:string[];assetCount:number};
 type WebDiscoveredAsset={sourcePath:string;fileName:string;kind:"image"|"video"|"audio";size:number};
 type WebLivePreviewResult={opened:boolean;entry:string;diagnostics:string[]};
-type BuildTarget="web"|"android"|"windows"|"linux"|"macos";
-type BuildEnvironment={platform:string;arch:string;node:boolean;npm:boolean;java:boolean;androidSdk:boolean;androidPlatform35:boolean;androidBuildTools35:boolean;androidReady:boolean;hostDesktopTarget:"windows"|"linux"|"macos"|null;desktopReady:boolean};
+type BuildTarget="web"|"android"|"androidAab"|"windows"|"windowsMsix"|"linux"|"linuxDeb"|"macos"|"ios";
+type BuildEnvironment={platform:string;arch:string;node:boolean;npm:boolean;java:boolean;xcode:boolean;xcodegen:boolean;androidSdk:boolean;androidPlatform35:boolean;androidBuildTools35:boolean;androidReady:boolean;hostDesktopTarget:"windows"|"linux"|"macos"|null;desktopReady:boolean};
 type BuildResult={ok:boolean;target:string;built?:boolean;sourceProject?:boolean;canceled?:boolean;fileName?:string;diagnostics:string[];log?:string;environment?:unknown};
 export default function App() {
   const [tab,setTab]=useState<FileTab>({name:"main.z",content:starter});
@@ -106,6 +112,13 @@ export default function App() {
   const [secretValue,setSecretValue]=useState("");
   const [status,setStatus]=useState("Ready");
   const [consoleOpen,setConsoleOpen]=useState(true);
+  const [previewDevice,setPreviewDevice]=useState<"phone"|"tablet"|"desktop">("phone");
+  const [activeTool,setActiveTool]=useState<"explorer"|"search"|"structure"|"build">("explorer");
+  const [searchText,setSearchText]=useState("");
+  const [terminalOpen,setTerminalOpen]=useState(false);
+  const [terminalCommand,setTerminalCommand]=useState("");
+  const [terminalOutput,setTerminalOutput]=useState("Z Studio Terminal · Commands run in the opened project directory.\\n");
+  const [terminalBusy,setTerminalBusy]=useState(false);
   const editorRef = useRef<Monaco.editor.IStandaloneCodeEditor | null>(null);
   const monacoRef = useRef<typeof Monaco | null>(null);
   const lines=useMemo(()=>tab.content.split("\n").length,[tab.content]);
@@ -149,6 +162,10 @@ export default function App() {
           supabaseQuery: async input => {
             if (!window.zStudio) throw new Error("Desktop Supabase capability is unavailable.");
             return window.zStudio.supabaseQuery(input);
+          },
+          apiRequest: async input => {
+            if (!window.zStudio) throw new Error("Trusted desktop API capability is unavailable.");
+            return window.zStudio.apiRequest(input);
           }
         },
         onStateChange: state => setStatus("Behavior state updated · " + Object.keys(state).length + " value(s)")
@@ -176,6 +193,24 @@ export default function App() {
       code: item.code
     })));
   }, [compilation, lowering]);
+  async function runTerminalCommand(event:FormEvent<HTMLFormElement>){
+    event.preventDefault();
+    const command=terminalCommand.trim();
+    if(!command||terminalBusy)return;
+    if(!projectOpen)return setStatus("Open a Z project before using the integrated terminal.");
+    setTerminalBusy(true);setTerminalCommand("");
+    setTerminalOutput(current=>current+"\\n$ "+command+"\\n");
+    try{
+      const result=await window.zStudio?.terminalRun(command);
+      if(!result)throw new Error("Terminal host did not return a result.");
+      setTerminalOutput(current=>current+(result.output||"")+"\\n[exit "+String(result.exitCode??result.signal??"unknown")+" · "+result.durationMs+" ms]\\n");
+      setStatus("Terminal command completed · exit "+String(result.exitCode??"unknown"));
+    }catch(error){
+      const message=error instanceof Error?error.message:"Unknown terminal error";
+      setTerminalOutput(current=>current+"[error] "+message+"\\n");
+      setStatus("Terminal failed: "+message);
+    }finally{setTerminalBusy(false);}
+  }
   async function openFile(){
     try { const f=await window.zStudio?.openFile(); if(f){setTab(f);setProjectFiles({});setProjectDiagnostics([]);setProjectOpen(false);setDirty(false);setStatus("Opened "+f.name);} }
     catch (error) { setStatus("Open failed: "+(error instanceof Error ? error.message : "Unknown error")); }
@@ -302,8 +337,8 @@ export default function App() {
     catch(error){setBuildResult({ok:false,target:buildTarget,diagnostics:[error instanceof Error?error.message:"Could not detect build tools."]});}
   }
   const buildIsAvailable=buildTarget==="web"||
-    (buildTarget==="android"?!!buildEnvironment?.androidReady:!!buildEnvironment?.desktopReady&&buildEnvironment?.hostDesktopTarget===buildTarget);
-  const buildArtifactLabel=buildTarget==="web"?"Web ZIP":buildTarget==="android"?"Android APK":buildTarget==="windows"?"Windows EXE":buildTarget==="linux"?"Linux AppImage":"macOS DMG";
+    ((buildTarget==="android"||buildTarget==="androidAab")?!!buildEnvironment?.androidReady:buildTarget==="ios"?!!buildEnvironment?.xcode&&!!buildEnvironment?.xcodegen&&buildEnvironment?.platform==="darwin":!!buildEnvironment?.desktopReady&&buildEnvironment?.hostDesktopTarget===(buildTarget==="windowsMsix"?"windows":buildTarget==="linuxDeb"?"linux":buildTarget));
+  const buildArtifactLabel=buildTarget==="web"?"Web ZIP":buildTarget==="android"?"Android APK":buildTarget==="androidAab"?"Android AAB":buildTarget==="windowsMsix"?"Windows MSIX":buildTarget==="windows"?"Windows EXE":buildTarget==="linuxDeb"?"Linux DEB":buildTarget==="linux"?"Linux AppImage":buildTarget==="macos"?"macOS DMG":"iOS Simulator App";
   async function executeBuild(mode:"source"|"build"){
     if(dirty)return setStatus("Save the current page before building the app.");
     if(!window.zStudio)return setStatus("The build host bridge is unavailable.");
@@ -437,21 +472,45 @@ export default function App() {
   }
   return <div className="app-shell">
     <header className="topbar"><div className="brand"><div className="brand-mark">Z</div><div><b>Z Studio</b><small>LANGUAGE WORKSPACE</small></div></div>
-      <div className="top-actions"><button onClick={newFile}><Plus size={15}/> New</button><button onClick={openFile}><FolderOpen size={15}/> Open</button><button onClick={openProject}><FolderOpen size={15}/> Open Project</button><button onClick={runProjectApp} disabled={!projectOpen||webExportBusy}><Eye size={15}/> Run App</button><button onClick={openBuildCenter} disabled={!projectOpen}><Package size={15}/> Build App</button><button onClick={openWebExport} disabled={!projectOpen}><Globe size={15}/> Web Export</button><button className="primary" onClick={saveFile}><Save size={15}/> Save</button><button onClick={openSecrets} disabled={!projectOpen}><KeyRound size={15}/> Secrets</button><button onClick={openAuth} disabled={!projectOpen}><UserRound size={15}/> Supabase Auth</button><span className="version">PREVIEW 0.1.0</span></div>
+      <div className="top-actions"><button onClick={newFile}><Plus size={15}/> New</button><button onClick={openFile}><FolderOpen size={15}/> Open</button><button onClick={openProject}><FolderOpen size={15}/> Open Project</button><button onClick={runProjectApp} disabled={!projectOpen||webExportBusy}><Eye size={15}/> Run App</button><button onClick={openBuildCenter} disabled={!projectOpen}><Package size={15}/> Build App</button><button onClick={openWebExport} disabled={!projectOpen}><Globe size={15}/> Web Export</button><button className="primary" onClick={saveFile}><Save size={15}/> Save</button><button onClick={openSecrets} disabled={!projectOpen}><KeyRound size={15}/> Secrets</button><button onClick={openAuth} disabled={!projectOpen}><UserRound size={15}/> Supabase Auth</button><span className="version">V2 · 0.2.0</span></div>
     </header>
     <div className="menubar"><span>File</span><span>Edit</span><span>Selection</span><span>View</span><span>Run</span><span>Help</span><div className="spacer"/><span className="workspace-label">Z LANGUAGE PROJECT <ChevronDown size={13}/></span></div>
     <main className="workbench">
-      <aside className="activitybar"><div className="active"><FileCode2/></div><div><Search/></div><div><Braces/></div><div><Activity/></div><div className="bottom"><Settings2/></div></aside>
-      <aside className="sidebar"><div className="side-heading">EXPLORER <ChevronDown size={13}/></div><div className="project-name"><ChevronDown size={13}/> {projectOpen?"PROJECT · index.z":"Z PROJECT"}</div>{projectOpen&&<div className="explorer-actions"><button title="New page" onClick={createProjectFile}><FilePlus size={13}/></button><button title="Rename selected page" onClick={renameProjectFile} disabled={!projectOpen||tab.name.toLowerCase()==="index.z"}><Pencil size={13}/></button><button title="Delete selected page" onClick={deleteProjectFile} disabled={!projectOpen||tab.name.toLowerCase()==="index.z"}><Trash2 size={13}/></button></div>}{projectOpen ? Object.keys(projectFiles).sort((a,b)=>a==="index"?-1:b==="index"?1:a.localeCompare(b)).map(name=><div key={name} className={"file-row "+(tab.name===name+".z"?"selected":"")} onClick={()=>selectProjectFile(name)}><FileCode2 size={15}/>{name}.z{tab.name===name+".z"&&dirty&&<i>●</i>}</div>) : <div className="file-row selected"><FileCode2 size={15}/>{tab.name}{dirty&&<i>●</i>}</div>}<div className="side-note">{projectOpen?Object.keys(projectFiles).length+" resolved project page(s).":"Open a project folder containing index.z to load linked pages."}</div>
-        <div className="outline"><span>OUTLINE</span><small>Structure appears here as Z parsing is added.</small></div>
+      <aside className="activitybar">
+        <button title="Project Explorer" className={activeTool==="explorer"?"active":""} onClick={()=>setActiveTool("explorer")}><FileCode2/></button>
+        <button title="Search in project" className={activeTool==="search"?"active":""} onClick={()=>setActiveTool("search")}><Search/></button>
+        <button title="Structure" className={activeTool==="structure"?"active":""} onClick={()=>setActiveTool("structure")}><Braces/></button>
+        <button title="Build tools" className={activeTool==="build"?"active":""} onClick={()=>{setActiveTool("build");void openBuildCenter();}}><Activity/></button>
+        <button title="Settings" className="bottom" onClick={()=>setStatus("Settings are available from the File and Build menus.")}><Settings2/></button>
+      </aside>
+      <aside className="sidebar">
+        <div className="side-heading">{activeTool==="explorer"?"PROJECT":activeTool==="search"?"SEARCH":activeTool==="structure"?"STRUCTURE":"BUILD"} <ChevronDown size={13}/></div>
+        {activeTool==="explorer" ? <>
+          <div className="project-name"><ChevronDown size={13}/> {projectOpen?"PROJECT · index.z":"Z PROJECT"}</div>
+          {projectOpen&&<div className="explorer-actions"><button title="New page" onClick={createProjectFile}><FilePlus size={13}/></button><button title="Rename selected page" onClick={renameProjectFile} disabled={!projectOpen||tab.name.toLowerCase()==="index.z"}><Pencil size={13}/></button><button title="Delete selected page" onClick={deleteProjectFile} disabled={!projectOpen||tab.name.toLowerCase()==="index.z"}><Trash2 size={13}/></button></div>}
+          {projectOpen ? Object.keys(projectFiles).sort((a,b)=>a==="index"?-1:b==="index"?1:a.localeCompare(b)).map(name=><div key={name} className={"file-row "+(tab.name===name+".z"?"selected":"")} onClick={()=>selectProjectFile(name)}><FileCode2 size={15}/>{name}.z{tab.name===name+".z"&&dirty&&<i>●</i>}</div>) : <div className="file-row selected"><FileCode2 size={15}/>{tab.name}{dirty&&<i>●</i>}</div>}
+          <div className="side-note">{projectOpen?Object.keys(projectFiles).length+" resolved project page(s).":"Open a project folder containing index.z to load linked pages."}</div>
+        </> : activeTool==="search" ? <>
+          <div className="tool-search"><input value={searchText} onChange={event=>setSearchText(event.target.value)} placeholder="Find project file…" autoComplete="off"/></div>
+          {Object.keys(projectFiles).filter(name=>(name+".z").toLowerCase().includes(searchText.toLowerCase())).sort().map(name=><div key={name} className="file-row" onClick={()=>selectProjectFile(name)}><Search size={14}/>{name}.z</div>)}
+          {!projectOpen&&<div className="side-note">Open a project to search its files.</div>}
+        </> : activeTool==="structure" ? <>
+          <div className="project-name">{tab.name}</div>
+          {[...compilation.semantic.symbols.keys()].map(id=><div key={id} className="file-row"><Braces size={14}/>{id}</div>)}
+          {!compilation.semantic.symbols.size&&<div className="side-note">Element IDs appear here as you write Z UI declarations.</div>}
+        </> : <>
+          <div className="side-note">Build, export and validate the current Z project.</div>
+          <button className="sidebar-action" onClick={openBuildCenter} disabled={!projectOpen}><Package size={14}/> Open Build Center</button>
+          <button className="sidebar-action" onClick={openWebExport} disabled={!projectOpen}><Globe size={14}/> Web / PWA Export</button>
+        </>}
       </aside>
       <section className="editor-area"><div className="tabbar"><div className="tab active"><FileCode2 size={14}/>{tab.name}{dirty&&<i>●</i>}<span className="close">×</span></div><div className="editor-tools"><span>UTF-8</span><span> Z</span></div></div>
-        <div className="editor-wrap"><Editor height="100%" language="z-language" theme="z-studio-dark" beforeMount={registerZLanguage} onMount={handleEditorMount} value={tab.content} onChange={v=>{setTab({...tab,content:v??""});setDirty(true);}} options={{fontSize:14,fontFamily:"JetBrains Mono, Consolas, monospace",minimap:{enabled:true},padding:{top:18},lineNumbers:"on",scrollBeyondLastLine:false,wordWrap:"on",automaticLayout:true,tabSize:2,renderLineHighlight:"all"}} /></div>
-        <div className="console" style={{height:consoleOpen?170:32}}><div className="console-head"><div onClick={()=>setConsoleOpen(!consoleOpen)}><Terminal size={14}/> OUTPUT <span className="muted">PROBLEMS&nbsp;&nbsp; DEBUG CONSOLE</span></div><button onClick={()=>setConsoleOpen(!consoleOpen)}>{consoleOpen?"−":"+"}</button></div>{consoleOpen&&<div className="console-body"><p><span className="prompt">Z Studio</span> — {status}</p><p className="muted">Compiler: {compilation.ok ? "No blocking diagnostics" : compilation.diagnostics.length + " diagnostic(s)"}</p>
+        <div className="editor-wrap"><Editor height="100%" loading={<div className="editor-loading" role="status">Starting local Z editor…</div>} language="z-language" theme="z-studio-dark" beforeMount={registerZLanguage} onMount={handleEditorMount} value={tab.content} onChange={v=>{setTab({...tab,content:v??""});setDirty(true);}} options={{fontSize:14,fontFamily:"JetBrains Mono, Consolas, monospace",minimap:{enabled:true},padding:{top:18},lineNumbers:"on",scrollBeyondLastLine:false,wordWrap:"on",automaticLayout:true,tabSize:2,renderLineHighlight:"all"}} /></div>
+        <div className="console" style={{height:consoleOpen?terminalOpen?230:170:32}}><div className="console-head"><div><span onClick={()=>setTerminalOpen(false)} className={!terminalOpen?"console-tab active":"console-tab"}><Terminal size={14}/> OUTPUT</span><span onClick={()=>setTerminalOpen(true)} className={terminalOpen?"console-tab active":"console-tab"}>TERMINAL</span><span className="muted">PROBLEMS&nbsp;&nbsp; DEBUG CONSOLE</span></div><button onClick={()=>setConsoleOpen(!consoleOpen)}>{consoleOpen?"−":"+"}</button></div>{consoleOpen&&(terminalOpen?<div className="terminal-panel"><pre>{terminalOutput}</pre><form onSubmit={runTerminalCommand}><span>›</span><input value={terminalCommand} onChange={event=>setTerminalCommand(event.target.value)} placeholder={projectOpen?"Enter a host shell command…":"Open a project to activate terminal"} disabled={!projectOpen||terminalBusy} autoComplete="off" spellCheck={false}/><button type="submit" disabled={!projectOpen||terminalBusy||!terminalCommand.trim()}>{terminalBusy?"Running…":"Run"}</button></form></div>:<div className="console-body"><p><span className="prompt">Z Studio</span> — {status}</p><p className="muted">Compiler: {compilation.ok ? "No blocking diagnostics" : compilation.diagnostics.length + " diagnostic(s)"}</p>
           {compilation.diagnostics.map((item, index) => <p key={item.code + "-" + item.start.line + "-" + index} className="muted">{item.code} · {item.start.line}:{item.start.column} · {item.message}</p>)}
-          {projectDiagnostics.map((item,index)=><p key={"project-"+index} className="muted">{item.code} · {item.start.file}:{item.start.line}:{item.start.column} · {item.message}</p>)}{lowering.diagnostics.map((item,index)=><p key={"lower-"+index} className="muted">{item.code} · {item.start.line}:{item.start.column} · {item.message}</p>)}<p className="muted">Behavior compiler: {lowering.ok ? "typed IR generated" : "IR blocked by behavior diagnostics"} · Preview runtime: {behaviorRuntime ? "ready" : "not active"}. Registered desktop capabilities: clipboardWriteText and Supabase PostgREST (project credentials required).</p></div>}</div>
+          {projectDiagnostics.map((item,index)=><p key={"project-"+index} className="muted">{item.code} · {item.start.file}:{item.start.line}:{item.start.column} · {item.message}</p>)}{lowering.diagnostics.map((item,index)=><p key={"lower-"+index} className="muted">{item.code} · {item.start.line}:{item.start.column} · {item.message}</p>)}<p className="muted">Behavior compiler: {lowering.ok ? "typed IR generated" : "IR blocked by behavior diagnostics"} · Preview runtime: {behaviorRuntime ? "ready" : "not active"}. Registered desktop capabilities: clipboardWriteText, Supabase PostgREST and secure multi-format HTTPS apiRequest (project secrets required for private APIs).</p></div>)}</div>
       </section>
-      <aside className="preview"><div className="preview-head"><span><Smartphone size={14}/> LIVE PREVIEW</span><span className="preview-tag">9:16</span></div><div className="phone-frame"><div className="phone-screen">{compilation.ok ? <ZPreview document={compilation.ast} onActivity={(elementId,trigger)=>{if(behaviorRuntime)void behaviorRuntime.dispatch(elementId,trigger);}} /> : <div className="preview-placeholder"><div className="preview-icon"><Code2 size={25}/></div><b>Preview paused</b><p>Fix the Z syntax diagnostics to refresh the preview.</p></div>}</div></div><div className="preview-foot">MOBILE CANVAS · 9:16</div></aside>
+      <aside className="preview"><div className="preview-head"><span><Smartphone size={14}/> LIVE PREVIEW</span><select className="preview-device-select" value={previewDevice} onChange={event=>setPreviewDevice(event.target.value as "phone"|"tablet"|"desktop")}><option value="phone">Phone · 9:16</option><option value="tablet">Tablet · 3:4</option><option value="desktop">Desktop · 16:9</option></select></div><div className={"phone-frame "+previewDevice}><div className="phone-screen">{compilation.ok ? <ZPreview document={compilation.ast} onActivity={(elementId,trigger)=>{if(behaviorRuntime)void behaviorRuntime.dispatch(elementId,trigger);}} /> : <div className="preview-placeholder"><div className="preview-icon"><Code2 size={25}/></div><b>Preview paused</b><p>Fix the Z syntax diagnostics to refresh the preview.</p></div>}</div></div><div className="preview-foot">{previewDevice==="phone"?"PHONE CANVAS · 9:16":previewDevice==="tablet"?"TABLET CANVAS · 3:4":"DESKTOP CANVAS · 16:9"}</div></aside>
     </main>
     <footer className="statusbar"><span><Braces size={13}/> Z</span><span>{lines} lines</span><span>{tab.content.length} characters</span><div className="spacer"/><span>{status}</span><span>Windows · Desktop</span></footer>
 
@@ -460,7 +519,7 @@ export default function App() {
       <p className="web-export-intro">Build the saved Z project for a target platform. Run App uses the sandboxed preview; native builds require the matching local toolchain.</p>
       <div className="build-target-grid">
         <label>Target platform<select value={buildTarget} onChange={e=>{setBuildTarget(e.target.value as BuildTarget);setBuildResult(null);}}>
-          <option value="windows">Windows · EXE</option><option value="android">Android · APK</option><option value="web">Web · ZIP</option><option value="linux">Linux · AppImage</option><option value="macos">macOS · DMG</option>
+          <option value="windows">Windows · EXE</option><option value="windowsMsix">Windows · MSIX</option><option value="android">Android · APK</option><option value="androidAab">Android · AAB</option><option value="web">Web · ZIP</option><option value="linux">Linux · AppImage</option><option value="linuxDeb">Linux · DEB</option><option value="macos">macOS · DMG</option><option value="ios">iOS · Simulator App</option>
         </select></label>
         <div className="build-target-summary"><span>OUTPUT</span><b>{buildArtifactLabel}</b><span>HOST</span><b>{buildEnvironment?.platform??"Detecting…"} · {buildEnvironment?.arch??""}</b></div>
       </div>
@@ -473,9 +532,9 @@ export default function App() {
             <span>Java <b className={buildEnvironment.java?"web-ok":"web-failed"}>{buildEnvironment.java?"Available":"Missing"}</b></span>
             <span>Android SDK <b className={buildEnvironment.androidSdk?"web-ok":"web-failed"}>{buildEnvironment.androidSdk?"Found":"Missing"}</b></span>
             <span>Android Platform 35 <b className={buildEnvironment.androidPlatform35?"web-ok":"web-failed"}>{buildEnvironment.androidPlatform35?"Found":"Missing"}</b></span>
-            <span>Android Build Tools 35 <b className={buildEnvironment.androidBuildTools35?"web-ok":"web-failed"}>{buildEnvironment.androidBuildTools35?"Found":"Missing"}</b></span>
+            <span>Android Build Tools 35 <b className={buildEnvironment.androidBuildTools35?"web-ok":"web-failed"}>{buildEnvironment.androidBuildTools35?"Found":"Missing"}</b></span>{buildTarget==="ios"&&<><span>Xcode <b className={buildEnvironment.xcode?"web-ok":"web-failed"}>{buildEnvironment.xcode?"Found":"Missing"}</b></span><span>XcodeGen <b className={buildEnvironment.xcodegen?"web-ok":"web-failed"}>{buildEnvironment.xcodegen?"Found":"Missing"}</b></span></>}
           </div>
-          <small className="build-explanation">{buildTarget==="web"?"Web ZIP can be exported from any supported host.":buildTarget==="android"?(buildEnvironment.androidReady?"Android APK build is available on this computer.":"Install JDK 17, Android SDK Platform 35 and Build Tools 35.x. You can still export a native project ZIP."):(buildEnvironment.hostDesktopTarget===buildTarget&&buildEnvironment.desktopReady?"This computer can build the selected native desktop package.":"Native EXE/AppImage/DMG output requires Node.js/npm and a matching Windows/Linux/macOS host. You can export its project ZIP here.")}</small>
+          <small className="build-explanation">{buildTarget==="web"?"Web ZIP can be exported from any supported host.":(buildTarget==="android"||buildTarget==="androidAab")?(buildEnvironment.androidReady?(buildTarget==="androidAab"?"Debug AAB build is available; Play Store publishing requires your own upload signing configuration.":"Debug APK build is available on this computer."):"Android build needs JDK 17 and Android SDK Platform 35 with Build Tools 35.x."):buildTarget==="ios"?(buildEnvironment.platform!=="darwin"?"iOS builds require macOS/Xcode; export the SwiftUI project ZIP or configure a Remote Mac worker.":!buildEnvironment.xcode?"Xcode is missing on this Mac.":!buildEnvironment.xcodegen?"XcodeGen is missing; install it before building.":"This Mac can build an unsigned iOS Simulator app. Device IPA export needs Apple signing credentials."):(buildEnvironment.hostDesktopTarget===(buildTarget==="windowsMsix"?"windows":buildTarget)&&buildEnvironment.desktopReady?"This computer can build the selected native desktop package.":(buildTarget==="windowsMsix"?"Windows MSIX requires a Windows host with Windows SDK MakeAppx. The package is unsigned unless you configure a trusted certificate.":buildTarget==="linuxDeb"?"Linux DEB output requires a Linux host.":"Native EXE/AppImage/DMG output requires a matching Windows/Linux/macOS host. Export the project ZIP to build on the matching host."))}</small>
         </> : <small className="build-explanation">Checking host tools…</small>}
       </div>
       <div className="build-actions">
@@ -488,7 +547,7 @@ export default function App() {
         {buildResult.diagnostics.map((message,index)=><div className="web-diagnostic" key={index}><span>BUILD</span>{message}</div>)}
         {buildResult.log&&<details className="build-log"><summary>Build log</summary><pre>{buildResult.log}</pre></details>}
       </div>}
-      <small className="web-export-footnote">Android generates native Kotlin Views for basic containers, text, buttons and inputs. Images use placeholders; video/audio and unimplemented native capabilities are reported. APK is a debug build, not a signed Play Store release. macOS DMG is unsigned unless configured on macOS.</small>
+      <small className="web-export-footnote">Android generates native Kotlin Views for supported controls; unsupported media/capabilities are diagnosed. APK is a debug build, not a signed Play Store release. iOS output is a native SwiftUI Simulator app bundle, not a device IPA; signed IPA requires Apple credentials. macOS DMG is unsigned unless configured on macOS.</small>
     </section></div>}
     {webExportOpen&&<div className="secrets-overlay"><section className="secrets-dialog web-export-dialog" role="dialog" aria-modal="true" aria-labelledby="web-export-title">
       <header><Globe size={17}/><b id="web-export-title">WEB EXPORT</b><button type="button" onClick={()=>setWebExportOpen(false)} aria-label="Close Web Export"><X size={16}/></button></header>
