@@ -1,12 +1,14 @@
 $ErrorActionPreference = "Stop"
+param([string]$SourceDirectory="",[string]$OutputPath="",[string]$Version="",[string]$PackageName="PMBSIAM.ZStudio",[string]$Publisher="CN=PMB SIAM",[string]$DisplayName="Z Studio",[string]$Description="IntelliJ-inspired IDE for the Z programming language")
 $repoRoot = Split-Path -Parent $PSScriptRoot
-$unpacked = Join-Path $repoRoot "release/win-unpacked"
+$unpacked = if ($SourceDirectory) { (Resolve-Path $SourceDirectory).Path } else { Join-Path $repoRoot "release/win-unpacked" }
 $release = Join-Path $repoRoot "release"
 $layout = Join-Path $release "msix-layout"
 $verify = Join-Path $release "msix-verify"
 if (-not (Test-Path (Join-Path $unpacked "Z Studio.exe"))) { throw "Windows app bundle is missing. Build the EXE package first." }
 $package = Get-Content (Join-Path $repoRoot "package.json") -Raw | ConvertFrom-Json
-$versionParts = @($package.version.Split("."))
+$packageVersion = if ($Version) { $Version } else { $package.version }
+$versionParts = @($packageVersion.Split("."))
 while ($versionParts.Count -lt 4) { $versionParts += "0" }
 $version = ($versionParts[0..3] -join ".")
 $makeAppx = Get-ChildItem (Join-Path ${env:ProgramFiles(x86)} "Windows Kits/10/bin") -Filter "MakeAppx.exe" -Recurse -ErrorAction SilentlyContinue | Sort-Object FullName -Descending | Select-Object -First 1
@@ -40,13 +42,13 @@ New-ZStudioPng (Join-Path $assets "Wide310x150Logo.png") 310 150
 $manifest = @"
 <?xml version="1.0" encoding="utf-8"?>
 <Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10" xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10" xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities" IgnorableNamespaces="uap rescap">
-  <Identity Name="PMBSIAM.ZStudio" Publisher="CN=PMB SIAM" Version="$version" ProcessorArchitecture="x64" />
-  <Properties><DisplayName>Z Studio</DisplayName><PublisherDisplayName>PMB SIAM</PublisherDisplayName><Logo>Assets\StoreLogo.png</Logo></Properties>
+  <Identity Name="$PackageName" Publisher="$Publisher" Version="$version" ProcessorArchitecture="x64" />
+  <Properties><DisplayName>$DisplayName</DisplayName><PublisherDisplayName>PMB SIAM</PublisherDisplayName><Logo>Assets\StoreLogo.png</Logo></Properties>
   <Dependencies><TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.17763.0" MaxVersionTested="10.0.26100.0" /></Dependencies>
   <Resources><Resource Language="en-us" /></Resources>
   <Applications>
     <Application Id="ZStudio" Executable="Z Studio.exe" EntryPoint="Windows.FullTrustApplication">
-      <uap:VisualElements DisplayName="Z Studio" Description="IntelliJ-inspired IDE for the Z programming language" BackgroundColor="#171923" Square150x150Logo="Assets\Square150x150Logo.png" Square44x44Logo="Assets\Square44x44Logo.png">
+      <uap:VisualElements DisplayName="$DisplayName" Description="$Description" BackgroundColor="#171923" Square150x150Logo="Assets\Square150x150Logo.png" Square44x44Logo="Assets\Square44x44Logo.png">
         <uap:DefaultTile Wide310x150Logo="Assets\Wide310x150Logo.png" />
       </uap:VisualElements>
     </Application>
@@ -55,7 +57,7 @@ $manifest = @"
 </Package>
 "@
 Set-Content -Path (Join-Path $layout "AppxManifest.xml") -Value $manifest -Encoding UTF8
-$output = Join-Path $release ("Z-Studio-" + $package.version + "-x64.msix")
+$output = if ($OutputPath) { $OutputPath } else { Join-Path $release ("Z-Studio-" + $packageVersion + "-x64.msix") }
 if (Test-Path $output) { Remove-Item $output -Force }
 & $makeAppx.FullName pack /d $layout /p $output /o
 if ($LASTEXITCODE -ne 0 -or -not (Test-Path $output)) { throw "MakeAppx failed to create the MSIX package." }
