@@ -392,13 +392,15 @@ async function buildAndroidProject(event:Electron.IpcMainInvokeEvent,root:string
  const dir=await mkdtemp(join(app.getPath("temp"),"zstudio-android-build-"));
  try{
   await writeGeneratedFiles(dir,files);const sdk=await findAndroidSdk();if(!sdk)throw new Error("Android SDK could not be resolved.");
-  const command=process.platform==="win32"?"cmd.exe":"./gradlew",args=process.platform==="win32"?["/d","/s","/c","gradlew.bat assembleDebug"]:["assembleDebug"];
+  const gradleTask=artifact==="aab"?"bundleDebug":"assembleDebug";
+  const command=process.platform==="win32"?"cmd.exe":"./gradlew",args=process.platform==="win32"?["/d","/s","/c","gradlew.bat "+gradleTask]:[gradleTask];
   const log=await runBuildCommand(command,args,dir,20*60*1000,{...process.env,ANDROID_HOME:sdk,ANDROID_SDK_ROOT:sdk});
-  const apk=join(dir,"app","build","outputs","apk","debug","app-debug.apk"),info=await lstat(apk);
-  if(!info.isFile()||info.isSymbolicLink()||!info.size)throw new Error("Gradle completed but no valid debug APK was found.\n"+log.slice(-5000));
-  const pick=await dialog.showSaveDialog(senderWindow(event),{defaultPath:"Z-App-debug.apk",filters:[{name:"Android APK",extensions:["apk"]}]});
-  if(pick.canceled||!pick.filePath)return{ok:false,target:"android",canceled:true,diagnostics:generated.diagnostics,log:log.slice(-5000)};
-  const target=extname(pick.filePath).toLowerCase()===".apk"?pick.filePath:pick.filePath+".apk",tmp=join(dirname(target),"."+basename(target)+"."+randomBytes(8).toString("hex")+".tmp");
+  const output=artifact==="aab"?join(dir,"app","build","outputs","bundle","debug","app-debug.aab"):join(dir,"app","build","outputs","apk","debug","app-debug.apk"),info=await lstat(output);
+  if(!info.isFile()||info.isSymbolicLink()||!info.size)throw new Error("Gradle completed but no valid debug "+artifact.toUpperCase()+" was found.\\n"+log.slice(-5000));
+  const extension=artifact==="aab"?"aab":"apk",label=artifact==="aab"?"Android App Bundle":"Android APK";
+  const pick=await dialog.showSaveDialog(senderWindow(event),{defaultPath:"Z-App-debug."+extension,filters:[{name:label,extensions:[extension]}]});
+  if(pick.canceled||!pick.filePath)return{ok:false,target:artifact==="aab"?"androidAab":"android",canceled:true,diagnostics:generated.diagnostics,log:log.slice(-5000)};
+  const target=extname(pick.filePath).toLowerCase()==="."+extension?pick.filePath:pick.filePath+"."+extension,tmp=join(dirname(target),"."+basename(target)+"."+randomBytes(8).toString("hex")+".tmp");
   try{await copyFile(output,tmp);await rename(tmp,target);}catch(e){await rm(tmp,{force:true}).catch(()=>undefined);throw e;}
   return{ok:true,target:artifact==="aab"?"androidAab":"android",built:true,fileName:basename(target),diagnostics:generated.diagnostics,log:log.slice(-5000)};
  }finally{await rm(dir,{recursive:true,force:true});}
