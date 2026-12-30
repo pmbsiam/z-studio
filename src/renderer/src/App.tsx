@@ -35,6 +35,7 @@ declare global {
     deleteSecret: (name:string) => Promise<{deleted:boolean;names:string[]}>;
     supabaseQuery: (input:unknown) => Promise<unknown>;
     apiRequest: (input:unknown) => Promise<unknown>;
+    terminalRun: (command:string) => Promise<{command:string;cwd:string;exitCode:number|null;signal:string|null;output:string;durationMs:number;timedOut:boolean;truncated:boolean}>;
     supabaseAuthState: () => Promise<{authenticated:boolean;user:{id:string;email:string|null}|null;expiresAt:number|null}>;
     supabaseOAuth: (provider:string) => Promise<{opened:boolean}>;
     onSupabaseAuthCallback: (callback:(result:{ok:boolean;message:string})=>void) => (()=>void);
@@ -111,6 +112,10 @@ export default function App() {
   const [secretValue,setSecretValue]=useState("");
   const [status,setStatus]=useState("Ready");
   const [consoleOpen,setConsoleOpen]=useState(true);
+  const [terminalOpen,setTerminalOpen]=useState(false);
+  const [terminalCommand,setTerminalCommand]=useState("");
+  const [terminalOutput,setTerminalOutput]=useState("Z Studio Terminal · Commands run in the opened project directory.\\n");
+  const [terminalBusy,setTerminalBusy]=useState(false);
   const editorRef = useRef<Monaco.editor.IStandaloneCodeEditor | null>(null);
   const monacoRef = useRef<typeof Monaco | null>(null);
   const lines=useMemo(()=>tab.content.split("\n").length,[tab.content]);
@@ -185,6 +190,24 @@ export default function App() {
       code: item.code
     })));
   }, [compilation, lowering]);
+  async function runTerminalCommand(event:FormEvent<HTMLFormElement>){
+    event.preventDefault();
+    const command=terminalCommand.trim();
+    if(!command||terminalBusy)return;
+    if(!projectOpen)return setStatus("Open a Z project before using the integrated terminal.");
+    setTerminalBusy(true);setTerminalCommand("");
+    setTerminalOutput(current=>current+"\\n$ "+command+"\\n");
+    try{
+      const result=await window.zStudio?.terminalRun(command);
+      if(!result)throw new Error("Terminal host did not return a result.");
+      setTerminalOutput(current=>current+(result.output||"")+"\\n[exit "+String(result.exitCode??result.signal??"unknown")+" · "+result.durationMs+" ms]\\n");
+      setStatus("Terminal command completed · exit "+String(result.exitCode??"unknown"));
+    }catch(error){
+      const message=error instanceof Error?error.message:"Unknown terminal error";
+      setTerminalOutput(current=>current+"[error] "+message+"\\n");
+      setStatus("Terminal failed: "+message);
+    }finally{setTerminalBusy(false);}
+  }
   async function openFile(){
     try { const f=await window.zStudio?.openFile(); if(f){setTab(f);setProjectFiles({});setProjectDiagnostics([]);setProjectOpen(false);setDirty(false);setStatus("Opened "+f.name);} }
     catch (error) { setStatus("Open failed: "+(error instanceof Error ? error.message : "Unknown error")); }
@@ -456,9 +479,9 @@ export default function App() {
       </aside>
       <section className="editor-area"><div className="tabbar"><div className="tab active"><FileCode2 size={14}/>{tab.name}{dirty&&<i>●</i>}<span className="close">×</span></div><div className="editor-tools"><span>UTF-8</span><span> Z</span></div></div>
         <div className="editor-wrap"><Editor height="100%" loading={<div className="editor-loading" role="status">Starting local Z editor…</div>} language="z-language" theme="z-studio-dark" beforeMount={registerZLanguage} onMount={handleEditorMount} value={tab.content} onChange={v=>{setTab({...tab,content:v??""});setDirty(true);}} options={{fontSize:14,fontFamily:"JetBrains Mono, Consolas, monospace",minimap:{enabled:true},padding:{top:18},lineNumbers:"on",scrollBeyondLastLine:false,wordWrap:"on",automaticLayout:true,tabSize:2,renderLineHighlight:"all"}} /></div>
-        <div className="console" style={{height:consoleOpen?170:32}}><div className="console-head"><div onClick={()=>setConsoleOpen(!consoleOpen)}><Terminal size={14}/> OUTPUT <span className="muted">PROBLEMS&nbsp;&nbsp; DEBUG CONSOLE</span></div><button onClick={()=>setConsoleOpen(!consoleOpen)}>{consoleOpen?"−":"+"}</button></div>{consoleOpen&&<div className="console-body"><p><span className="prompt">Z Studio</span> — {status}</p><p className="muted">Compiler: {compilation.ok ? "No blocking diagnostics" : compilation.diagnostics.length + " diagnostic(s)"}</p>
+        <div className="console" style={{height:consoleOpen?terminalOpen?230:170:32}}><div className="console-head"><div><span onClick={()=>setTerminalOpen(false)} className={!terminalOpen?"console-tab active":"console-tab"}><Terminal size={14}/> OUTPUT</span><span onClick={()=>setTerminalOpen(true)} className={terminalOpen?"console-tab active":"console-tab"}>TERMINAL</span><span className="muted">PROBLEMS&nbsp;&nbsp; DEBUG CONSOLE</span></div><button onClick={()=>setConsoleOpen(!consoleOpen)}>{consoleOpen?"−":"+"}</button></div>{consoleOpen&&(terminalOpen?<div className="terminal-panel"><pre>{terminalOutput}</pre><form onSubmit={runTerminalCommand}><span>›</span><input value={terminalCommand} onChange={event=>setTerminalCommand(event.target.value)} placeholder={projectOpen?"Enter a host shell command…":"Open a project to activate terminal"} disabled={!projectOpen||terminalBusy} autoComplete="off" spellCheck={false}/><button type="submit" disabled={!projectOpen||terminalBusy||!terminalCommand.trim()}>{terminalBusy?"Running…":"Run"}</button></form></div>:<div className="console-body"><p><span className="prompt">Z Studio</span> — {status}</p><p className="muted">Compiler: {compilation.ok ? "No blocking diagnostics" : compilation.diagnostics.length + " diagnostic(s)"}</p>
           {compilation.diagnostics.map((item, index) => <p key={item.code + "-" + item.start.line + "-" + index} className="muted">{item.code} · {item.start.line}:{item.start.column} · {item.message}</p>)}
-          {projectDiagnostics.map((item,index)=><p key={"project-"+index} className="muted">{item.code} · {item.start.file}:{item.start.line}:{item.start.column} · {item.message}</p>)}{lowering.diagnostics.map((item,index)=><p key={"lower-"+index} className="muted">{item.code} · {item.start.line}:{item.start.column} · {item.message}</p>)}<p className="muted">Behavior compiler: {lowering.ok ? "typed IR generated" : "IR blocked by behavior diagnostics"} · Preview runtime: {behaviorRuntime ? "ready" : "not active"}. Registered desktop capabilities: clipboardWriteText, Supabase PostgREST and secure multi-format HTTPS apiRequest (project secrets required for private APIs).</p></div>}</div>
+          {projectDiagnostics.map((item,index)=><p key={"project-"+index} className="muted">{item.code} · {item.start.file}:{item.start.line}:{item.start.column} · {item.message}</p>)}{lowering.diagnostics.map((item,index)=><p key={"lower-"+index} className="muted">{item.code} · {item.start.line}:{item.start.column} · {item.message}</p>)}<p className="muted">Behavior compiler: {lowering.ok ? "typed IR generated" : "IR blocked by behavior diagnostics"} · Preview runtime: {behaviorRuntime ? "ready" : "not active"}. Registered desktop capabilities: clipboardWriteText, Supabase PostgREST and secure multi-format HTTPS apiRequest (project secrets required for private APIs).</p></div>)}</div>
       </section>
       <aside className="preview"><div className="preview-head"><span><Smartphone size={14}/> LIVE PREVIEW</span><span className="preview-tag">9:16</span></div><div className="phone-frame"><div className="phone-screen">{compilation.ok ? <ZPreview document={compilation.ast} onActivity={(elementId,trigger)=>{if(behaviorRuntime)void behaviorRuntime.dispatch(elementId,trigger);}} /> : <div className="preview-placeholder"><div className="preview-icon"><Code2 size={25}/></div><b>Preview paused</b><p>Fix the Z syntax diagnostics to refresh the preview.</p></div>}</div></div><div className="preview-foot">MOBILE CANVAS · 9:16</div></aside>
     </main>
