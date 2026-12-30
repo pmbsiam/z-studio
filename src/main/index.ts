@@ -429,7 +429,7 @@ async function buildDesktopProject(event:Electron.IpcMainInvokeEvent,root:string
   if(outputFormat==="msix"){
    if(target!=="windows"||process.platform!=="win32")throw new Error("MSIX packaging requires a Windows host.");
    const script=app.isPackaged?join(process.resourcesPath,"create-msix.ps1"):join(app.getAppPath(),"scripts","create-msix.ps1");
-   const msixLog=await runBuildCommand("powershell.exe",["-NoProfile","-ExecutionPolicy","Bypass","-File",script,"-SourceDirectory",join(dist,"win-unpacked"),"-OutputPath",join(dist,"Z-App.msix"),"-Version","1.0.0.0","-PackageName","PMBSIAM.ZApp","-Publisher","CN=PMB SIAM","-DisplayName","Z App"],dir,5*60*1000,process.env);
+   const msixLog=await runBuildCommand("powershell.exe",["-NoProfile","-ExecutionPolicy","Bypass","-File",script,"-SourceDirectory",join(dist,"win-unpacked"),"-OutputPath",join(dist,"Z-App.msix"),"-Version","1.0.0.0","-PackageName","PMBSIAM.ZApp","-Publisher","CN=PMB SIAM","-DisplayName","Z App","-ExecutableName","Z App.exe"],dir,5*60*1000,process.env);
    buildLog+="\\n"+msixLog;
   }
   const names=await readdir(dist),suffix=outputFormat==="msix"?".msix":target==="windows"?".exe":target==="linux"?".appimage":".dmg",choices:string[]=[];
