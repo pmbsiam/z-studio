@@ -6,8 +6,9 @@ $release = Join-Path $repoRoot "release"
 $layout = Join-Path $release "msix-layout"
 $verify = Join-Path $release "msix-verify"
 if (-not (Test-Path (Join-Path $unpacked "Z Studio.exe"))) { throw "Windows app bundle is missing. Build the EXE package first." }
-$package = Get-Content (Join-Path $repoRoot "package.json") -Raw | ConvertFrom-Json
-$packageVersion = if ($Version) { $Version } else { $package.version }
+$packagePath = Join-Path $repoRoot "package.json"
+$package = if (Test-Path $packagePath) { Get-Content $packagePath -Raw | ConvertFrom-Json } else { $null }
+$packageVersion = if ($Version) { $Version } elseif ($package) { $package.version } else { "1.0.0" }
 $versionParts = @($packageVersion.Split("."))
 while ($versionParts.Count -lt 4) { $versionParts += "0" }
 $version = ($versionParts[0..3] -join ".")
