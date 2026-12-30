@@ -289,7 +289,7 @@ async function createWebExportForSender(event: Electron.IpcMainInvokeEvent, payl
   const assets = parseWebAssetBindings(raw);
   return { project, assets, result: await exportZProjectWebFromDirectory(project.root, { assets }, project.entry) };
 }
-type ZBuildTarget="web"|"android"|"windows"|"linux"|"macos"|"ios";
+type ZBuildTarget="web"|"android"|"androidAab"|"windows"|"linux"|"macos"|"ios";
 type ZBuildMode="source"|"build";
 type ZBuildEnvironment={platform:string;arch:string;node:boolean;npm:boolean;java:boolean;xcode:boolean;xcodegen:boolean;androidSdk:boolean;androidPlatform35:boolean;androidBuildTools35:boolean;androidReady:boolean;hostDesktopTarget:ZDesktopTarget|null;desktopReady:boolean};
 async function pathIsDirectory(path:string){try{const x=await lstat(path);return x.isDirectory()&&!x.isSymbolicLink();}catch{return false;}}
@@ -327,7 +327,7 @@ function runBuildCommand(command:string,args:string[],cwd:string,timeoutMs:numbe
 function validateBuildRequest(value:unknown):{target:ZBuildTarget;mode:ZBuildMode;assets:ZWebAssetBinding[]}{
  if(!value||typeof value!=="object"||Array.isArray(value))throw new Error("Invalid build request.");
  const v=value as Record<string,unknown>;
- if(!["web","android","windows","linux","macos","ios"].includes(String(v.target)))throw new Error("Unknown build target.");
+ if(!["web","android","androidAab","windows","linux","macos","ios"].includes(String(v.target)))throw new Error("Unknown build target.");
  if(v.mode!=="source"&&v.mode!=="build")throw new Error("Build mode must be source or build.");
  return{target:v.target as ZBuildTarget,mode:v.mode,assets:parseWebAssetBindings(v.assets??[])};
 }
@@ -379,7 +379,7 @@ async function buildIOSProject(event:Electron.IpcMainInvokeEvent,root:string,ent
   return{ok:true,target,built:true,fileName:basename(target),diagnostics:[...generated.diagnostics,"Built an unsigned iOS Simulator .app bundle. This is not a device IPA; device distribution requires Apple signing credentials."],log:(projectLog+"\n"+buildLog).slice(-6000)};
  }finally{await rm(dir,{recursive:true,force:true});}
 }
-async function buildAndroidProject(event:Electron.IpcMainInvokeEvent,root:string,entry:string,mode:ZBuildMode){
+async function buildAndroidProject(event:Electron.IpcMainInvokeEvent,root:string,entry:string,mode:ZBuildMode,artifact:"apk"|"aab"="apk"){
  const project=await loadZProject(root,entry),generated=generateZAndroidProject(project);
  if(!generated.files.size)return{ok:false,target:"android",diagnostics:generated.diagnostics};
  const files=new Map<string,string|Uint8Array>(generated.files);files.set("gradle/wrapper/gradle-wrapper.jar",await getGradleWrapperBytes());
@@ -388,7 +388,7 @@ async function buildAndroidProject(event:Electron.IpcMainInvokeEvent,root:string
   return{ok:saved.saved,target:"android",sourceProject:true,canceled:saved.canceled,fileName:saved.saved?saved.fileName:undefined,diagnostics:generated.diagnostics};
  }
  const env=await getBuildEnvironment();
- if(!env.androidReady)return{ok:false,target:"android",diagnostics:["Android APK build requires JDK 17, SDK Platform 35 and Android Build Tools 35.x. Set ANDROID_HOME or ANDROID_SDK_ROOT, then restart Z Studio."],environment:env};
+ if(!env.androidReady)return{ok:false,target:artifact==="aab"?"androidAab":"android",diagnostics:["Android build requires JDK 17, SDK Platform 35 and Android Build Tools 35.x. Set ANDROID_HOME or ANDROID_SDK_ROOT, then restart Z Studio."],environment:env};
  const dir=await mkdtemp(join(app.getPath("temp"),"zstudio-android-build-"));
  try{
   await writeGeneratedFiles(dir,files);const sdk=await findAndroidSdk();if(!sdk)throw new Error("Android SDK could not be resolved.");
@@ -399,8 +399,8 @@ async function buildAndroidProject(event:Electron.IpcMainInvokeEvent,root:string
   const pick=await dialog.showSaveDialog(senderWindow(event),{defaultPath:"Z-App-debug.apk",filters:[{name:"Android APK",extensions:["apk"]}]});
   if(pick.canceled||!pick.filePath)return{ok:false,target:"android",canceled:true,diagnostics:generated.diagnostics,log:log.slice(-5000)};
   const target=extname(pick.filePath).toLowerCase()===".apk"?pick.filePath:pick.filePath+".apk",tmp=join(dirname(target),"."+basename(target)+"."+randomBytes(8).toString("hex")+".tmp");
-  try{await copyFile(apk,tmp);await rename(tmp,target);}catch(e){await rm(tmp,{force:true}).catch(()=>undefined);throw e;}
-  return{ok:true,target,built:true,fileName:basename(target),diagnostics:generated.diagnostics,log:log.slice(-5000)};
+  try{await copyFile(output,tmp);await rename(tmp,target);}catch(e){await rm(tmp,{force:true}).catch(()=>undefined);throw e;}
+  return{ok:true,target:artifact==="aab"?"androidAab":"android",built:true,fileName:basename(target),diagnostics:generated.diagnostics,log:log.slice(-5000)};
  }finally{await rm(dir,{recursive:true,force:true});}
 }
 async function buildDesktopProject(event:Electron.IpcMainInvokeEvent,root:string,entry:string,target:ZDesktopTarget,assets:ZWebAssetBinding[],mode:ZBuildMode){
@@ -443,7 +443,7 @@ ipcMain.handle("z:build-platform",async(event,payload:unknown)=>{
   const archive=createZWebZip(web),saved=await saveBuildZip(senderWindow(event),archive.bytes,"Z-Web-App.zip");
   return{ok:saved.saved,target:"web",built:saved.saved,canceled:saved.canceled,fileName:saved.saved?saved.fileName:undefined,diagnostics:web.diagnostics};
  }
- if(request.target==="android")return buildAndroidProject(event,project.root,project.entry,request.mode);
+ if(request.target==="android"||request.target==="androidAab")return buildAndroidProject(event,project.root,project.entry,request.mode,request.target==="androidAab"?"aab":"apk");
  if(request.target==="ios")return buildIOSProject(event,project.root,project.entry,request.mode);
  return buildDesktopProject(event,project.root,project.entry,request.target,request.assets,request.mode);
 });
