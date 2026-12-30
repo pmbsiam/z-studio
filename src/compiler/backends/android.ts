@@ -60,9 +60,10 @@ function behaviorCode(file:ZResolvedFile,pages:string[],diagnostics:string[],sco
    }else if(step.kind==="navigate")taskLines.push("        "+index+" -> { showPage("+q(step.page)+"); return }");
    else if(step.kind==="wait")taskLines.push("        "+index+" -> { Handler(Looper.getMainLooper()).postDelayed({ runZStep(task, "+(index+1)+") }, "+step.milliseconds+"L); return }");
    else if(step.kind==="call capability"&&step.capability==="apiRequest"){
-    const input=step.input&&typeof step.input==="object"?step.input as Record<string,unknown>:{};
+    if(!step.input||typeof step.input!=="object"||Array.isArray(step.input)){diagnostics.push("Native Android apiRequest requires a JSON object input.");return;}
+    const input=step.input as Record<string,unknown>;
     const resultKey=typeof input.resultKey==="string"&&/^[A-Za-z][A-Za-z0-9]{0,63}$/.test(input.resultKey)?input.resultKey:"apiResponse";
-    taskLines.push("        "+index+" -> { runZApiRequest("+q(JSON.stringify(step.input))+") { response -> zState_"+scope+"["+q(resultKey)+"] = response; runZStep_"+scope+"(task, "+(index+1)+") }; return }");
+    taskLines.push("        "+index+" -> { runZApiRequest("+q(JSON.stringify(step.input)??"{}")+") { response -> zState_"+scope+"["+q(resultKey)+"] = response; runZStep_"+scope+"(task, "+(index+1)+") }; return }");
    }else diagnostics.push("Native Android build blocked: capability '"+step.capability+"' has no native Android adapter yet.");
   });
   taskLines.push("        else -> { "+(transition?"showPage("+q(transition.page)+")":"Unit")+" }","      }");
