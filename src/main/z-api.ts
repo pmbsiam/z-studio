@@ -25,7 +25,7 @@ export type ZApiResponse = {
 const MAX_REQUEST_BYTES = 1024 * 1024;
 const MAX_RESPONSE_BYTES = 5 * 1024 * 1024;
 const ALLOWED_METHODS = new Set(["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD"]);
-const BLOCKED_HEADERS = new Set(["host", "content-length", "cookie", "set-cookie", "connection", "transfer-encoding", "upgrade", "proxy-authorization", "proxy-connection"]);
+const BLOCKED_HEADERS = new Set(["host", "content-length", "cookie", "set-cookie", "connection", "transfer-encoding", "upgrade", "proxy-authorization", "proxy-connection", "authorization", "x-api-key", "api-key"]);
 
 function isPrivateAddress(address: string): boolean {
   const version = isIP(address);
@@ -116,18 +116,19 @@ function resolveFormat(requested: ZApiResponseFormat, contentType: string): Excl
 export async function executeZApiRequest(
   request: ZApiRequest,
   secrets: Readonly<Record<string, string>> = {},
-  fetcher: typeof fetch = fetch
+  fetcher: typeof fetch = fetch,
+  resolver: typeof lookup = lookup
 ): Promise<ZApiResponse> {
   if (!request || typeof request !== "object") throw new Error("API request configuration is required.");
   const method = request.method ?? "GET";
   if (!ALLOWED_METHODS.has(method)) throw new Error("Unsupported API method.");
-  const url = await validateZApiUrl(request.url);
+  const url = await validateZApiUrl(request.url, resolver);
   const headers = safeHeaders(request.headers);
   if (request.secretName !== undefined) {
     if (!/^[A-Z][A-Z0-9_]{0,63}$/.test(request.secretName) || !request.secretHeader) throw new Error("Secret-backed API authentication requires a valid secretName and secretHeader.");
     const secret = secrets[request.secretName];
     if (!secret) throw new Error("The referenced API secret is not configured in secrets.z.");
-    if (BLOCKED_HEADERS.has(request.secretHeader.toLowerCase())) throw new Error("The API secret header is reserved.");
+    if (!/^[A-Za-z0-9-]{1,80}$/.test(request.secretHeader) || ["host","content-length","cookie","set-cookie","connection","transfer-encoding","upgrade"].includes(request.secretHeader.toLowerCase())) throw new Error("The API secret header is reserved or invalid.");
     headers.set(request.secretHeader, secret);
   }
   let body: string | undefined;
