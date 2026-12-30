@@ -44,9 +44,10 @@ async function main() {
     await page.getByText("Z_STUDIO_WINDOWS_HIT_TEST", { exact: false }).waitFor();
 
     // Collapse and reopen the output panel; the second click must hit the same control.
-    const outputToggle = page.locator(".console-head > div");
-    await outputToggle.click();
-    await outputToggle.click();
+    await page.locator(".console-tab").filter({ hasText: "OUTPUT" }).click();
+    const consoleToggle = page.locator(".console-head > button");
+    await consoleToggle.click();
+    await consoleToggle.click();
     await page.locator(".console-body").waitFor({ state: "visible" });
 
     assert.deepEqual(remoteEditorRequests, [], "Packaged editor attempted to fetch remote assets.");
