@@ -8,6 +8,7 @@ import { createZWebZip, discoverZProjectWebAssets, exportZProjectWebFromDirector
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { executeSupabaseQuery } from "./supabase-rest";
 import { executeZApiRequest, type ZApiRequest } from "./z-api";
+import { runZTerminalCommand } from "./z-terminal";
 import { createSupabasePkcePair, createSupabaseOAuthUrl, executeSupabaseAuth, type SupabaseAuthSession, type SupabaseAuthUser } from "./supabase-auth";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -886,6 +887,14 @@ ipcMain.handle("z:api-request", async (event, payload: unknown) => {
   const secrets = await readProjectSecrets(project);
   if (!payload || typeof payload !== "object" || Array.isArray(payload)) throw new Error("Invalid Z API request.");
   return executeZApiRequest(payload as ZApiRequest, secrets);
+});
+
+ipcMain.handle("z:terminal-run", async (event, payload: unknown) => {
+  trustedFrame(event);
+  const project = projectDocuments.get(event.sender.id);
+  if (!project) throw new Error("Open a Z project before using the integrated terminal.");
+  if (!payload || typeof payload !== "object" || !("command" in payload) || typeof (payload as {command:unknown}).command !== "string") throw new Error("Invalid terminal command request.");
+  return runZTerminalCommand((payload as {command:string}).command, project.root);
 });
 
 ipcMain.handle("z:clipboard-write", (event, payload: unknown) => {
