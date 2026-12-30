@@ -433,7 +433,7 @@ async function buildDesktopProject(event:Electron.IpcMainInvokeEvent,root:string
    buildLog+="\\n"+msixLog;
   }
   const names=await readdir(dist),suffix=outputFormat==="msix"?".msix":outputFormat==="deb"?".deb":target==="windows"?".exe":target==="linux"?".appimage":".dmg",choices:string[]=[];
-  for(const name of names){if(extname(name).toLowerCase()!==suffix)continue;const full=join(dist,name),info=await lstat(full);if(info.isFile()&&!info.isSymbolicLink()&&info.size)choices.push(full);}
+  for(const name of names){if(extname(name).toLowerCase()!==suffix)continue;const full=join(dist,name),info=await lstat(full);if(info.isFile()&&!info.isSymbolicLink()&&info.size){if(info.size>=1_000_000_000)throw new Error("Generated installer exceeds the 1 GB V2 size budget.");choices.push(full);}}
   if(!choices.length)throw new Error("Packaging completed but no "+suffix+" artifact was found.\n"+buildLog.slice(-5000));
   choices.sort((a,b)=>Number(basename(b).toLowerCase().includes("setup"))-Number(basename(a).toLowerCase().includes("setup"))||a.localeCompare(b));
   const pick=await dialog.showSaveDialog(senderWindow(event),{defaultPath:basename(choices[0]),filters:[{name:outputFormat==="msix"?"Windows MSIX":target+" app package",extensions:[suffix.slice(1)]}]});
