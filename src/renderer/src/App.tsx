@@ -69,7 +69,7 @@ type WebAssetBinding={page:string;elementId:string;sourcePath:string;outputPath:
 type WebExportReport={ok:boolean;entry:string;diagnostics:string[];files:string[];assetCount:number};
 type WebDiscoveredAsset={sourcePath:string;fileName:string;kind:"image"|"video"|"audio";size:number};
 type WebLivePreviewResult={opened:boolean;entry:string;diagnostics:string[]};
-type BuildTarget="web"|"android"|"androidAab"|"windows"|"linux"|"macos"|"ios";
+type BuildTarget="web"|"android"|"androidAab"|"windows"|"windowsMsix"|"linux"|"macos"|"ios";
 type BuildEnvironment={platform:string;arch:string;node:boolean;npm:boolean;java:boolean;xcode:boolean;xcodegen:boolean;androidSdk:boolean;androidPlatform35:boolean;androidBuildTools35:boolean;androidReady:boolean;hostDesktopTarget:"windows"|"linux"|"macos"|null;desktopReady:boolean};
 type BuildResult={ok:boolean;target:string;built?:boolean;sourceProject?:boolean;canceled?:boolean;fileName?:string;diagnostics:string[];log?:string;environment?:unknown};
 export default function App() {
@@ -337,8 +337,8 @@ export default function App() {
     catch(error){setBuildResult({ok:false,target:buildTarget,diagnostics:[error instanceof Error?error.message:"Could not detect build tools."]});}
   }
   const buildIsAvailable=buildTarget==="web"||
-    ((buildTarget==="android"||buildTarget==="androidAab")?!!buildEnvironment?.androidReady:buildTarget==="ios"?!!buildEnvironment?.xcode&&!!buildEnvironment?.xcodegen&&buildEnvironment?.platform==="darwin":!!buildEnvironment?.desktopReady&&buildEnvironment?.hostDesktopTarget===buildTarget);
-  const buildArtifactLabel=buildTarget==="web"?"Web ZIP":buildTarget==="android"?"Android APK":buildTarget==="androidAab"?"Android AAB":buildTarget==="windows"?"Windows EXE":buildTarget==="linux"?"Linux AppImage":buildTarget==="macos"?"macOS DMG":"iOS Simulator App";
+    ((buildTarget==="android"||buildTarget==="androidAab")?!!buildEnvironment?.androidReady:buildTarget==="ios"?!!buildEnvironment?.xcode&&!!buildEnvironment?.xcodegen&&buildEnvironment?.platform==="darwin":!!buildEnvironment?.desktopReady&&buildEnvironment?.hostDesktopTarget===(buildTarget==="windowsMsix"?"windows":buildTarget));
+  const buildArtifactLabel=buildTarget==="web"?"Web ZIP":buildTarget==="android"?"Android APK":buildTarget==="androidAab"?"Android AAB":buildTarget==="windowsMsix"?"Windows MSIX":buildTarget==="windows"?"Windows EXE":buildTarget==="linux"?"Linux AppImage":buildTarget==="macos"?"macOS DMG":"iOS Simulator App";
   async function executeBuild(mode:"source"|"build"){
     if(dirty)return setStatus("Save the current page before building the app.");
     if(!window.zStudio)return setStatus("The build host bridge is unavailable.");
@@ -519,7 +519,7 @@ export default function App() {
       <p className="web-export-intro">Build the saved Z project for a target platform. Run App uses the sandboxed preview; native builds require the matching local toolchain.</p>
       <div className="build-target-grid">
         <label>Target platform<select value={buildTarget} onChange={e=>{setBuildTarget(e.target.value as BuildTarget);setBuildResult(null);}}>
-          <option value="windows">Windows · EXE</option><option value="android">Android · APK</option><option value="androidAab">Android · AAB</option><option value="web">Web · ZIP</option><option value="linux">Linux · AppImage</option><option value="macos">macOS · DMG</option><option value="ios">iOS · Simulator App</option>
+          <option value="windows">Windows · EXE</option><option value="windowsMsix">Windows · MSIX</option><option value="android">Android · APK</option><option value="androidAab">Android · AAB</option><option value="web">Web · ZIP</option><option value="linux">Linux · AppImage</option><option value="macos">macOS · DMG</option><option value="ios">iOS · Simulator App</option>
         </select></label>
         <div className="build-target-summary"><span>OUTPUT</span><b>{buildArtifactLabel}</b><span>HOST</span><b>{buildEnvironment?.platform??"Detecting…"} · {buildEnvironment?.arch??""}</b></div>
       </div>
@@ -534,7 +534,7 @@ export default function App() {
             <span>Android Platform 35 <b className={buildEnvironment.androidPlatform35?"web-ok":"web-failed"}>{buildEnvironment.androidPlatform35?"Found":"Missing"}</b></span>
             <span>Android Build Tools 35 <b className={buildEnvironment.androidBuildTools35?"web-ok":"web-failed"}>{buildEnvironment.androidBuildTools35?"Found":"Missing"}</b></span>{buildTarget==="ios"&&<><span>Xcode <b className={buildEnvironment.xcode?"web-ok":"web-failed"}>{buildEnvironment.xcode?"Found":"Missing"}</b></span><span>XcodeGen <b className={buildEnvironment.xcodegen?"web-ok":"web-failed"}>{buildEnvironment.xcodegen?"Found":"Missing"}</b></span></>}
           </div>
-          <small className="build-explanation">{buildTarget==="web"?"Web ZIP can be exported from any supported host.":(buildTarget==="android"||buildTarget==="androidAab")?(buildEnvironment.androidReady?(buildTarget==="androidAab"?"Debug AAB build is available; Play Store publishing requires your own upload signing configuration.":"Debug APK build is available on this computer."):"Android build needs JDK 17 and Android SDK Platform 35 with Build Tools 35.x."):buildTarget==="ios"?(buildEnvironment.platform!=="darwin"?"iOS builds require macOS/Xcode; export the SwiftUI project ZIP or configure a Remote Mac worker.":!buildEnvironment.xcode?"Xcode is missing on this Mac.":!buildEnvironment.xcodegen?"XcodeGen is missing; install it before building.":"This Mac can build an unsigned iOS Simulator app. Device IPA export needs Apple signing credentials."):(buildEnvironment.hostDesktopTarget===buildTarget&&buildEnvironment.desktopReady?"This computer can build the selected native desktop package.":"Native EXE/AppImage/DMG output requires a matching Windows/Linux/macOS host. Export the project ZIP to build on the matching host.")}</small>
+          <small className="build-explanation">{buildTarget==="web"?"Web ZIP can be exported from any supported host.":(buildTarget==="android"||buildTarget==="androidAab")?(buildEnvironment.androidReady?(buildTarget==="androidAab"?"Debug AAB build is available; Play Store publishing requires your own upload signing configuration.":"Debug APK build is available on this computer."):"Android build needs JDK 17 and Android SDK Platform 35 with Build Tools 35.x."):buildTarget==="ios"?(buildEnvironment.platform!=="darwin"?"iOS builds require macOS/Xcode; export the SwiftUI project ZIP or configure a Remote Mac worker.":!buildEnvironment.xcode?"Xcode is missing on this Mac.":!buildEnvironment.xcodegen?"XcodeGen is missing; install it before building.":"This Mac can build an unsigned iOS Simulator app. Device IPA export needs Apple signing credentials."):(buildEnvironment.hostDesktopTarget===buildTarget&&buildEnvironment.desktopReady?"This computer can build the selected native desktop package.":(buildTarget==="windowsMsix"?"Windows MSIX requires a Windows host with Windows SDK MakeAppx. The package is unsigned unless you configure a trusted certificate.":"Native EXE/AppImage/DMG output requires a matching Windows/Linux/macOS host. Export the project ZIP to build on the matching host."))}</small>
         </> : <small className="build-explanation">Checking host tools…</small>}
       </div>
       <div className="build-actions">
