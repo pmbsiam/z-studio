@@ -133,3 +133,20 @@ html,body,#root{width:100%;height:100%;min-width:0;min-height:0;overflow:hidden}
 .terminal-panel button{border:1px solid #554b86;background:#2d2844;color:#ded7ff;border-radius:5px;padding:5px 12px;font-size:10px;cursor:pointer}
 .terminal-panel button:disabled{opacity:.45;cursor:not-allowed}
 .console-head .muted{font-size:9px}
+
+
+.activitybar>button{width:100%;height:34px;display:grid;place-items:center;border:0;border-left:2px solid transparent;background:transparent;color:#747b8d;cursor:pointer}
+.activitybar>button:hover{color:#d9d5f3;background:#20222c}
+.activitybar>button.active{color:#b9aaff;border-left-color:#8b73ff}
+.activitybar>button svg{width:19px;height:19px}
+.activitybar>button.bottom{margin-top:auto}
+.tool-search{padding:10px}
+.tool-search input{width:100%;min-width:0;padding:8px;background:#101219;border:1px solid #3a3e4c;border-radius:5px;color:#e4e6ef;font-size:11px;outline:none}
+.sidebar-action{display:flex;align-items:center;gap:8px;width:calc(100% - 20px);margin:7px 10px;padding:9px;border:1px solid #383b49;border-radius:5px;background:#20222c;color:#d3d5e0;text-align:left;font-size:11px;cursor:pointer}
+.sidebar-action:disabled{opacity:.4;cursor:not-allowed}
+.preview-device-select{max-width:128px;padding:5px 7px;background:#20222c;border:1px solid #383b49;border-radius:5px;color:#c9cadd;font-size:10px}
+.phone-frame.tablet{width:220px;aspect-ratio:3/4;border-radius:19px}
+.phone-frame.desktop{width:260px;aspect-ratio:16/9;border-radius:11px;margin-top:65px}
+.phone-frame.desktop .phone-screen{border-radius:5px;padding:8px}
+.phone-frame.tablet .phone-screen{border-radius:12px}
+@media(max-width:1100px){.phone-frame.desktop{width:210px}}
