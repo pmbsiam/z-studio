@@ -289,7 +289,7 @@ async function createWebExportForSender(event: Electron.IpcMainInvokeEvent, payl
   const assets = parseWebAssetBindings(raw);
   return { project, assets, result: await exportZProjectWebFromDirectory(project.root, { assets }, project.entry) };
 }
-type ZBuildTarget="web"|"android"|"androidAab"|"windows"|"windowsMsix"|"linux"|"macos"|"ios";
+type ZBuildTarget="web"|"android"|"androidAab"|"windows"|"windowsMsix"|"linux"|"linuxDeb"|"macos"|"ios";
 type ZBuildMode="source"|"build";
 type ZBuildEnvironment={platform:string;arch:string;node:boolean;npm:boolean;java:boolean;xcode:boolean;xcodegen:boolean;androidSdk:boolean;androidPlatform35:boolean;androidBuildTools35:boolean;androidReady:boolean;hostDesktopTarget:ZDesktopTarget|null;desktopReady:boolean};
 async function pathIsDirectory(path:string){try{const x=await lstat(path);return x.isDirectory()&&!x.isSymbolicLink();}catch{return false;}}
@@ -327,7 +327,7 @@ function runBuildCommand(command:string,args:string[],cwd:string,timeoutMs:numbe
 function validateBuildRequest(value:unknown):{target:ZBuildTarget;mode:ZBuildMode;assets:ZWebAssetBinding[]}{
  if(!value||typeof value!=="object"||Array.isArray(value))throw new Error("Invalid build request.");
  const v=value as Record<string,unknown>;
- if(!["web","android","androidAab","windows","windowsMsix","linux","macos","ios"].includes(String(v.target)))throw new Error("Unknown build target.");
+ if(!["web","android","androidAab","windows","windowsMsix","linux","linuxDeb","macos","ios"].includes(String(v.target)))throw new Error("Unknown build target.");
  if(v.mode!=="source"&&v.mode!=="build")throw new Error("Build mode must be source or build.");
  return{target:v.target as ZBuildTarget,mode:v.mode,assets:parseWebAssetBindings(v.assets??[])};
 }
@@ -405,7 +405,7 @@ async function buildAndroidProject(event:Electron.IpcMainInvokeEvent,root:string
   return{ok:true,target:artifact==="aab"?"androidAab":"android",built:true,fileName:basename(target),diagnostics:generated.diagnostics,log:log.slice(-5000)};
  }finally{await rm(dir,{recursive:true,force:true});}
 }
-async function buildDesktopProject(event:Electron.IpcMainInvokeEvent,root:string,entry:string,target:ZDesktopTarget,assets:ZWebAssetBinding[],mode:ZBuildMode,outputFormat:"native"|"msix"="native"){
+async function buildDesktopProject(event:Electron.IpcMainInvokeEvent,root:string,entry:string,target:ZDesktopTarget,assets:ZWebAssetBinding[],mode:ZBuildMode,outputFormat:"native"|"msix"|"deb"="native"){
  const web=await exportZProjectWebFromDirectory(root,{assets},entry);if(!web.ok)return{ok:false,target,diagnostics:web.diagnostics};
  const generated=generateZDesktopProject(web,target);if(!generated.files.size)return{ok:false,target,diagnostics:generated.diagnostics};
  if(mode==="source"){
@@ -432,7 +432,7 @@ async function buildDesktopProject(event:Electron.IpcMainInvokeEvent,root:string
    const msixLog=await runBuildCommand("powershell.exe",["-NoProfile","-ExecutionPolicy","Bypass","-File",script,"-SourceDirectory",join(dist,"win-unpacked"),"-OutputPath",join(dist,"Z-App.msix"),"-Version","1.0.0.0","-PackageName","PMBSIAM.ZApp","-Publisher","CN=PMB SIAM","-DisplayName","Z App","-ExecutableName","Z App.exe"],dir,5*60*1000,process.env);
    buildLog+="\\n"+msixLog;
   }
-  const names=await readdir(dist),suffix=outputFormat==="msix"?".msix":target==="windows"?".exe":target==="linux"?".appimage":".dmg",choices:string[]=[];
+  const names=await readdir(dist),suffix=outputFormat==="msix"?".msix":outputFormat==="deb"?".deb":target==="windows"?".exe":target==="linux"?".appimage":".dmg",choices:string[]=[];
   for(const name of names){if(extname(name).toLowerCase()!==suffix)continue;const full=join(dist,name),info=await lstat(full);if(info.isFile()&&!info.isSymbolicLink()&&info.size)choices.push(full);}
   if(!choices.length)throw new Error("Packaging completed but no "+suffix+" artifact was found.\n"+buildLog.slice(-5000));
   choices.sort((a,b)=>Number(basename(b).toLowerCase().includes("setup"))-Number(basename(a).toLowerCase().includes("setup"))||a.localeCompare(b));
@@ -455,6 +455,7 @@ ipcMain.handle("z:build-platform",async(event,payload:unknown)=>{
  if(request.target==="android"||request.target==="androidAab")return buildAndroidProject(event,project.root,project.entry,request.mode,request.target==="androidAab"?"aab":"apk");
  if(request.target==="ios")return buildIOSProject(event,project.root,project.entry,request.mode);
  if(request.target==="windowsMsix")return buildDesktopProject(event,project.root,project.entry,"windows",request.assets,request.mode,"msix");
+ if(request.target==="linuxDeb")return buildDesktopProject(event,project.root,project.entry,"linux",request.assets,request.mode,"deb");
  return buildDesktopProject(event,project.root,project.entry,request.target,request.assets,request.mode);
 });
 ipcMain.handle("z:web-export-pick-assets", async event => {
