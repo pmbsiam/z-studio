@@ -35,6 +35,15 @@ jobs:
         run: npm run security:scan
       - name: Verify Windows executable formats
         run: node scripts/verify-artifacts.mjs windows release
+      # Publish verified EXEs before optional UI smoke tests, so a UI-test regression
+      # cannot hide already-built Windows packages from the user.
+      - name: Upload Windows packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: Z-Studio-Windows
+          path: release/*.exe
+          if-no-files-found: error
+          retention-days: 14
       - name: Test local Monaco editor and Windows pointer hit targets
         run: node scripts/windows-ui-smoke.cjs
       - name: Install and launch packaged Windows IDE
@@ -44,15 +53,9 @@ jobs:
           if (-not $installer) { throw "NSIS installer was not produced." }
           $install = Start-Process -FilePath $installer.FullName -ArgumentList "/S" -Wait -PassThru
           if ($install.ExitCode -ne 0) { throw "Silent installer failed with exit code $($install.ExitCode)." }
-          $app = Get-ChildItem "$env:LOCALAPPDATA\Programs" -Filter "Z Studio.exe" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+          $app = Get-ChildItem "$env:LOCALAPPDATA\\Programs" -Filter "Z Studio.exe" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
           if (-not $app) { throw "Installed Z Studio executable was not found." }
           $process = Start-Process -FilePath $app.FullName -ArgumentList "--disable-gpu" -PassThru
           Start-Sleep -Seconds 8
           if ($process.HasExited) { throw "Z Studio exited during launch smoke test." }
           Stop-Process -Id $process.Id -Force
-      - name: Upload Windows packages
-        uses: actions/upload-artifact@v4
-        with:
-          name: Z-Studio-Windows
-          path: release/*.exe
-          if-no-files-found: error
