@@ -1,5 +1,5 @@
-$ErrorActionPreference = "Stop"
 param([string]$SourceDirectory="",[string]$OutputPath="",[string]$Version="",[string]$PackageName="PMBSIAM.ZStudio",[string]$Publisher="CN=PMB SIAM",[string]$DisplayName="Z Studio",[string]$Description="IntelliJ-inspired IDE for the Z programming language")
+$ErrorActionPreference = "Stop"
 $repoRoot = Split-Path -Parent $PSScriptRoot
 $unpacked = if ($SourceDirectory) { (Resolve-Path $SourceDirectory).Path } else { Join-Path $repoRoot "release/win-unpacked" }
 $release = Join-Path $repoRoot "release"
