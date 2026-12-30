@@ -48,6 +48,12 @@ jobs:
         run: gradle --no-daemon --stacktrace -p android-ide :app:assembleDebug
       - name: Verify Z Studio IDE APK container
         run: node scripts/verify-artifacts.mjs android android-ide/app/build/outputs/apk/debug
+      - name: Enable KVM for Android emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          ls -l /dev/kvm
       - name: Install and launch generated app and IDE on emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -55,7 +61,13 @@ jobs:
           target: google_apis
           arch: x86_64
           profile: pixel_6
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
+          emulator-boot-timeout: 900
+          cores: 2
+          ram-size: 4096M
+          heap-size: 512M
+          disk-size: 8G
+          disable-linux-hw-accel: false
           disable-animations: true
           script: |
             adb install -r android-ide/build/generated-z-app/app/build/outputs/apk/debug/app-debug.apk
